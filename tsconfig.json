@@ -37,6 +37,9 @@
   ],
   "exclude": [
     "node_modules",
-    "web"
+    "web",
+    "supabase/functions",
+    "supabase/tests",
+    "tmp"
   ]
 }
