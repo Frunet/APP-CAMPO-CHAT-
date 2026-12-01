@@ -1,6 +1,6 @@
 import { AuthProvider, useAuth } from "./auth";
 import { db } from "./supabase";
-import { Link, useRuta } from "./router";
+import { Link, Navigate, useRuta } from "./router";
 import { fondo } from "./ui";
 import Login from "./pages/Login";
 import Horas from "./pages/Horas";
@@ -37,6 +37,7 @@ function Shell() {
   if (cargando) return <p className="mt-[30vh] text-center text-stone-500">Cargando…</p>;
   if (!session) return <Login />;
   if (!perfil) return <p className="mt-[30vh] text-center text-stone-500">Tu usuario no tiene perfil activo. Habla con el administrador.</p>;
+  if (perfil.rol === "produccion" && ruta !== "/cosechas") return <Navigate to="/cosechas" />;
 
   const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
   return (
@@ -45,7 +46,7 @@ function Shell() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <span className="fr-marca flex items-center gap-2"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="FRUNET" className="fr-logo" /><small>Control de fincas</small></span>
           <nav className="fr-nav flex flex-wrap gap-2 text-sm">
-            {MENU.filter((m) => !m.solo || (m.solo === "admin" ? esAdmin : m.solo === "registro" ? puedeRegistrar : m.solo === "hist" ? (perfil.rol === "administrador" || perfil.rol === "encargado") : puedeGestionar)).map((m) => (
+            {MENU.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : !m.solo || (m.solo === "admin" ? esAdmin : m.solo === "registro" ? puedeRegistrar : m.solo === "hist" ? (perfil.rol === "administrador" || perfil.rol === "encargado") : puedeGestionar)).map((m) => (
               <Link key={m.to} to={m.to} className={`fr-pestana ${(ruta === m.to || (m.to === "/ayer" && (ruta === "/" || ruta === "/hoy"))) ? "fr-pestana-activa" : ""}`}>{m.texto}</Link>
             ))}
           </nav>

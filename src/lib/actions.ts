@@ -512,7 +512,7 @@ async function exigirAdmin(db: Awaited<ReturnType<typeof sesion>>["db"]) {
   const { data } = await db.rpc("es_admin");
   if (!data) throw { message: "Solo un administrador puede gestionar usuarios." };
 }
-const ROLES = z.enum(["administrador", "responsable", "encargado", "consulta"]);
+const ROLES = z.enum(["administrador", "responsable", "encargado", "produccion", "consulta"]);
 
 export async function crearUsuario(fd: FormData): Promise<Res> {
   return run(["/usuarios"], async ({ db }) => {

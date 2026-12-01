@@ -122,7 +122,7 @@ export async function eliminarFestivo(fd: FormData) {
 }
 
 // ---------- usuarios ----------
-const ROLES = ["administrador", "responsable", "encargado", "consulta"];
+const ROLES = ["administrador", "responsable", "encargado", "produccion", "consulta"];
 /** Alta y cambio de contraseña pasan por una función de servidor (Supabase Edge Function): necesitan la clave secreta, que nunca llega al navegador. */
 async function usuariosAdmin(cuerpo: Record<string, unknown>): Promise<string> {
   const { data: { session } } = await db.auth.getSession();

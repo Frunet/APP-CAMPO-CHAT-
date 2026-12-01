@@ -8,6 +8,7 @@ const ROLES = [
   ["administrador", "Administrador · acceso completo"],
   ["responsable", "Responsable de finca · gestiona sus fincas"],
   ["encargado", "Encargado · registra trabajos y cosechas"],
+  ["produccion", "Producción · solo cosechas de sus fincas"],
   ["consulta", "Consulta · solo lectura"],
 ];
 

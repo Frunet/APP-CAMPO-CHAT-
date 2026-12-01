@@ -3,12 +3,12 @@ import type { Session } from "@supabase/supabase-js";
 import { db } from "./supabase";
 import { nombreUnificado } from "./lib/nombres";
 
-export type Rol = "administrador" | "responsable" | "encargado" | "consulta";
+export type Rol = "administrador" | "responsable" | "encargado" | "produccion" | "consulta";
 export type Finca = { id: string; nombre: string };
 export type Perfil = { id: string; nombre: string; email: string | null; rol: Rol };
-type Ctx = { cargando: boolean; session: Session | null; perfil: Perfil | null; fincas: Finca[]; puedeGestionar: boolean; puedeRegistrar: boolean; esAdmin: boolean };
+type Ctx = { cargando: boolean; session: Session | null; perfil: Perfil | null; fincas: Finca[]; puedeGestionar: boolean; puedeRegistrar: boolean; puedeGestionarCosechas: boolean; esAdmin: boolean };
 
-const C = createContext<Ctx>({ cargando: true, session: null, perfil: null, fincas: [], puedeGestionar: false, puedeRegistrar: false, esAdmin: false });
+const C = createContext<Ctx>({ cargando: true, session: null, perfil: null, fincas: [], puedeGestionar: false, puedeRegistrar: false, puedeGestionarCosechas: false, esAdmin: false });
 export const useAuth = () => useContext(C);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const rol = perfil?.rol;
   return (
-    <C.Provider value={{ cargando, session, perfil, fincas, esAdmin: rol === "administrador", puedeGestionar: rol === "administrador" || rol === "responsable", puedeRegistrar: !!rol && rol !== "consulta" }}>
+    <C.Provider value={{ cargando, session, perfil, fincas, esAdmin: rol === "administrador", puedeGestionar: rol === "administrador" || rol === "responsable", puedeRegistrar: rol === "administrador" || rol === "responsable" || rol === "encargado", puedeGestionarCosechas: rol === "administrador" || rol === "responsable" || rol === "encargado" || rol === "produccion" }}>
       {children}
     </C.Provider>
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
 import { db } from "../supabase";
 import { Field, msgError, useCarga } from "../ui";
@@ -8,10 +8,14 @@ type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string;
 const decimal = (v: string) => Number(v.trim().replace(",", "."));
 
 export default function Cosechas() {
-  const { fincas, puedeRegistrar, cargando: authCargando } = useAuth();
+  const { fincas, puedeGestionarCosechas, cargando: authCargando } = useAuth();
   const hoy = iso(new Date());
   const [desde, setDesde] = useState(`${hoy.slice(0, 7)}-01`), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
-  const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
+  const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
+  const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
+  useEffect(() => {
+    if (!nueva.finca_id && fincas[0]) setNueva((x) => ({ ...x, finca_id: fincas[0].id }));
+  }, [fincas, nueva.finca_id]);
   const { datos, error, cargando, recargar } = useCarga(async () => {
     if (!desde || !hasta || hasta < desde) throw new Error("Revisa el periodo.");
     let q = db.from("cosechas").select("id,fecha,finca_id,cultivo,variedad,kg,observaciones,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("cultivo");
@@ -28,10 +32,19 @@ export default function Cosechas() {
     const kg = decimal(kgEditado);
     if (!Number.isFinite(kg) || kg <= 0 || kg > 10_000_000) { setErrorGuardar("Los kilos deben ser mayores que cero."); return; }
     setErrorGuardar(""); setMensaje(""); setEditando(f.id);
-    const r = await db.from("cosechas").update({ kg }).eq("id", f.id).select("id");
+    const r = await db.from("cosechas").update({ kg, observaciones: obsEditada.trim() || null }).eq("id", f.id).select("id");
     if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo actualizar la cosecha.");
     else { setMensaje("Kilos actualizados."); setEditando(null); recargar(); }
     setEditando(null);
+  }
+
+  async function crear(ev: React.FormEvent) {
+    ev.preventDefault(); setErrorGuardar(""); setMensaje("");
+    const kg = decimal(nueva.kg);
+    if (!nueva.fecha || !nueva.finca_id || !nueva.cultivo.trim() || !Number.isFinite(kg) || kg <= 0 || kg > 10_000_000) { setErrorGuardar("Completa finca, cultivo y unos kilos válidos."); return; }
+    const r = await db.from("cosechas").insert({ fecha: nueva.fecha, finca_id: nueva.finca_id, cultivo: nueva.cultivo.trim(), variedad: nueva.variedad.trim() || null, kg, observaciones: nueva.observaciones.trim() || null, origen: "manual" }).select("id");
+    if (r.error) setErrorGuardar(msgError(r.error));
+    else { setMensaje("Cosecha añadida."); setNueva((x) => ({ ...x, cultivo: "", variedad: "", kg: "", observaciones: "" })); recargar(); }
   }
 
   if (authCargando) return null;
@@ -44,13 +57,25 @@ export default function Cosechas() {
       <Field label="Finca"><select className="input" value={finca} onChange={(e) => setFinca(e.target.value)}><option value="">Todas</option>{fincas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></Field>
       <Field label="Cultivo"><select className="input" value={cultivo} onChange={(e) => setCultivo(e.target.value)}><option value="">Todos</option>{cultivos.map((x) => <option key={x}>{x}</option>)}</select></Field>
     </div>
+    {puedeGestionarCosechas && <details className="card" open>
+      <summary className="cursor-pointer font-medium text-brand-700">＋ Añadir cosecha</summary>
+      <form onSubmit={crear} className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Field label="Fecha *"><input type="date" className="input" value={nueva.fecha} onChange={(e) => setNueva((x) => ({ ...x, fecha: e.target.value }))} /></Field>
+        <Field label="Finca *"><select className="input" value={nueva.finca_id} onChange={(e) => setNueva((x) => ({ ...x, finca_id: e.target.value }))}><option value="">Elige…</option>{fincas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></Field>
+        <Field label="Cultivo *"><input className="input" value={nueva.cultivo} onChange={(e) => setNueva((x) => ({ ...x, cultivo: e.target.value }))} placeholder="Aguacate" /></Field>
+        <Field label="Variedad"><input className="input" value={nueva.variedad} onChange={(e) => setNueva((x) => ({ ...x, variedad: e.target.value }))} placeholder="Hass" /></Field>
+        <Field label="Kg *"><input inputMode="decimal" className="input" value={nueva.kg} onChange={(e) => setNueva((x) => ({ ...x, kg: e.target.value }))} placeholder="0" /></Field>
+        <Field label="Observaciones"><input className="input" value={nueva.observaciones} onChange={(e) => setNueva((x) => ({ ...x, observaciones: e.target.value }))} placeholder="Sector 10…" /></Field>
+        <div className="col-span-full"><button className="btn">Guardar cosecha</button></div>
+      </form>
+    </details>}
     {error && <p role="alert" className="card text-red-700">{error}</p>}
     {errorGuardar && <p role="alert" className="card text-red-700">{errorGuardar}</p>}
     {mensaje && <p role="status" className="card text-green-800">{mensaje}</p>}
     <div className="flex flex-wrap items-center gap-3 text-sm text-stone-600"><span>{cargando ? "Cargando…" : `${filas.length} registro(s)`} · <b>{num(total, 2)} kg</b></span></div>
     <div className="card overflow-x-auto p-0">
       <table className="w-full min-w-[42rem]"><thead><tr>{["Fecha", "Finca", "Cultivo", "Variedad", "Kg", "Observaciones", "Acción"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeRegistrar && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setErrorGuardar(""); }}>Editar kg</button>)}</td></tr>)}</tbody>
+        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button>)}</td></tr>)}</tbody>
       </table>
       {!filas.length && !cargando && <p className="p-4 text-sm text-stone-500">No hay cosechas para estos filtros.</p>}
     </div>

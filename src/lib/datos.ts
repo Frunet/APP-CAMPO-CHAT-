@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 
-export type Rol = "administrador" | "responsable" | "encargado" | "consulta";
+export type Rol = "administrador" | "responsable" | "encargado" | "produccion" | "consulta";
 
 /** Perfil + catálogos que usan los formularios. Todo pasa por RLS: solo fincas autorizadas. */
 export async function cargarContexto() {
@@ -20,6 +20,6 @@ export async function cargarContexto() {
     equipos: equipos.data ?? [], trabajadores: trabajadores.data ?? [],
     esAdmin: rol === "administrador",
     puedeGestionar: rol === "administrador" || rol === "responsable",
-    puedeRegistrar: rol !== "consulta",
+    puedeRegistrar: rol === "administrador" || rol === "responsable" || rol === "encargado",
   };
 }
