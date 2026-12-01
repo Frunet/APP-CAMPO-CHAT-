@@ -7,7 +7,19 @@ import { iso, fecha, num } from "../lib/format";
 type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string; cultivo: string; variedad: string | null; kg: number; observaciones: string | null };
 type OpcionCultivo = { id: string; cultivo: string; variedad: string | null };
 type FilaDetalle = { id: string; fecha: string; finca: string; cultivo: string; variedad: string | null; kg: number; destrio_kg: number; calibres: Record<string, number>; albaran: string | null };
+type LineaExcel = { fecha: string; kg: number; destrio_kg: number; calibres: Record<string, number>; albaran: string | null; variedad: string | null };
 const decimal = (v: string) => Number(v.trim().replace(",", "."));
+const clavesCalibre = ["14+", "16", "18", "20", "22", "24", "26-28", "30-32"];
+const limpio = (v: unknown) => String(v ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function fechaExcel(v: unknown): string {
+  if (typeof v === "number") return new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 10);
+  if (v instanceof Date) return `${v.getUTCFullYear()}-${String(v.getUTCMonth() + 1).padStart(2, "0")}-${String(v.getUTCDate()).padStart(2, "0")}`;
+  const s = String(v ?? "").trim();
+  const m = /^(\d{1,2})[-\/]([0-9]{1,2})[-\/]?(\d{2,4})?$/.exec(s);
+  if (!m) return "";
+  const y = (m[3] ?? "2026").length === 2 ? `20${m[3]}` : (m[3] ?? "2026");
+  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
 
 export default function Cosechas() {
   const { fincas, puedeGestionarCosechas, cargando: authCargando } = useAuth();
@@ -16,6 +28,7 @@ export default function Cosechas() {
   const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
   const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
   const [catalogo, setCatalogo] = useState<OpcionCultivo[]>([]);
+  const [excel, setExcel] = useState<LineaExcel[]>([]), [excelNombre, setExcelNombre] = useState(""), [excelError, setExcelError] = useState(""), [subiendoExcel, setSubiendoExcel] = useState(false);
   useEffect(() => {
     if (!nueva.finca_id && fincas[0]) setNueva((x) => ({ ...x, finca_id: fincas[0].id }));
   }, [fincas, nueva.finca_id]);
@@ -31,7 +44,7 @@ export default function Cosechas() {
     if (r.error) throw new Error(r.error.message);
     return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca_id: x.finca_id, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), observaciones: x.observaciones })) as FilaCosecha[];
   }, [desde, hasta, finca]);
-  const { datos: detalles, error: errorDetalles, cargando: cargandoDetalles } = useCarga(async () => {
+  const { datos: detalles, error: errorDetalles, cargando: cargandoDetalles, recargar: recargarDetalles } = useCarga(async () => {
     let q = db.from("cosechas_detalle").select("id,fecha,cultivo,variedad,kg,destrio_kg,calibres,albaran,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("albaran");
     if (finca) q = q.eq("finca_id", finca);
     const r = await q;
@@ -65,6 +78,48 @@ export default function Cosechas() {
     else { setMensaje("Cosecha añadida."); setNueva((x) => ({ ...x, cultivo: "", variedad: "", kg: "", observaciones: "" })); recargar(); }
   }
 
+  async function leerExcel(file: File | undefined) {
+    if (!file) return;
+    setExcelError(""); setExcel([]); setExcelNombre(file.name);
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error("El archivo supera 20 MB.");
+      const XLSX = await import("xlsx");
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null });
+      if (!raw.length) throw new Error("El Excel está vacío.");
+      const cab = (raw[0] ?? []).map(limpio);
+      const col = (nombre: string) => cab.findIndex((x) => x === nombre || x.startsWith(nombre));
+      const iFecha = col("fecha"), iKg = col("kg"), iAlb = col("alb"), iVar = col("var"), iDestrio = col("destrio");
+      if (iFecha < 0 || iKg < 0) throw new Error("No encuentro las columnas fecha y kg.");
+      const lineas = raw.slice(1).map((fila) => {
+        const kg = Number(fila[iKg]);
+        const calibres: Record<string, number> = {};
+        for (const k of clavesCalibre) { const i = col(k); const n = Number(fila[i]); if (i >= 0 && Number.isFinite(n)) calibres[k] = n; }
+        return { fecha: fechaExcel(fila[iFecha]), kg, destrio_kg: iDestrio >= 0 && Number.isFinite(Number(fila[iDestrio])) ? Number(fila[iDestrio]) : 0, calibres, albaran: iAlb >= 0 && fila[iAlb] != null ? String(fila[iAlb]).trim() : null, variedad: iVar >= 0 && fila[iVar] != null ? String(fila[iVar]).trim() : null };
+      }).filter((x) => x.fecha && Number.isFinite(x.kg) && x.kg > 0);
+      if (!lineas.length) throw new Error("No hay líneas válidas con fecha y kilos.");
+      if (lineas.length > 1000) throw new Error("El archivo supera 1.000 líneas.");
+      setExcel(lineas);
+    } catch (e) { setExcelError((e as Error).message); }
+  }
+
+  async function importarExcel() {
+    if (!excel.length || !nueva.finca_id) { setExcelError("Selecciona la finca y un Excel válido."); return; }
+    setSubiendoExcel(true); setExcelError(""); setMensaje("");
+    try {
+      const existentes = await db.from("cosechas_detalle").select("fecha,albaran").eq("finca_id", nueva.finca_id);
+      if (existentes.error) throw existentes.error;
+      const vistos = new Set((existentes.data ?? []).map((x) => `${x.fecha}|${x.albaran ?? ""}`));
+      const payload = excel.filter((x) => !vistos.has(`${x.fecha}|${x.albaran ?? ""}`)).map((x) => ({ fecha: x.fecha, finca_id: nueva.finca_id, cultivo: nueva.cultivo || "Aguacate", variedad: x.variedad || nueva.variedad || null, kg: x.kg, destrio_kg: x.destrio_kg, calibres: x.calibres, albaran: x.albaran, origen: "importacion_excel" }));
+      if (!payload.length) throw new Error("Todas las líneas de este Excel ya están cargadas.");
+      const r = await db.from("cosechas_detalle").insert(payload);
+      if (r.error) throw r.error;
+      setMensaje(`${payload.length} líneas de calibres cargadas.`); setExcel([]); setExcelNombre(""); recargarDetalles();
+    } catch (e) { setExcelError(e instanceof Error ? e.message : "No se pudo cargar el Excel."); }
+    setSubiendoExcel(false);
+  }
+
   if (authCargando) return null;
   return <div className="mx-auto max-w-6xl space-y-4">
     <h1 className="text-xl font-semibold">Cosechas</h1>
@@ -87,6 +142,13 @@ export default function Cosechas() {
         <div className="col-span-full"><button className="btn">Guardar cosecha</button></div>
       </form>
     </details>}
+    {puedeGestionarCosechas && <section className="card border-2 border-dashed border-brand-600 bg-amber-50/60 space-y-3">
+      <div><h2 className="text-lg font-extrabold text-brand-900">📥 Subir Excel de calibres</h2><p className="text-sm text-stone-700">Elige la finca y sube un Excel con columnas fecha, kg, destrío y calibres en %. Las líneas repetidas no se vuelven a cargar.</p></div>
+      <div className="grid gap-3 sm:grid-cols-3"><Field label="Finca del Excel *"><select className="input" value={nueva.finca_id} onChange={(e) => setNueva((x) => ({ ...x, finca_id: e.target.value }))}><option value="">Elige…</option>{fincas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></Field><Field label="Producto por defecto"><select className="input" value={nueva.cultivo} onChange={(e) => setNueva((x) => ({ ...x, cultivo: e.target.value }))}><option value="">Aguacate</option>{productos.map((x) => <option key={x}>{x}</option>)}</select></Field><Field label="Archivo Excel"><input className="input" type="file" accept=".xlsx,.xls" disabled={subiendoExcel} onChange={(e) => { leerExcel(e.target.files?.[0]); e.target.value = ""; }} /></Field></div>
+      {excelNombre && <p className="text-sm font-medium text-brand-900">{excelNombre}: {excel.length} línea(s) listas para cargar.</p>}
+      {excelError && <p role="alert" className="text-sm text-red-700">{excelError}</p>}
+      {excel.length > 0 && <button type="button" className="btn" disabled={subiendoExcel} onClick={importarExcel}>{subiendoExcel ? "Cargando…" : `Cargar ${excel.length} líneas`}</button>}
+    </section>}
     {error && <p role="alert" className="card text-red-700">{error}</p>}
     {errorGuardar && <p role="alert" className="card text-red-700">{errorGuardar}</p>}
     {mensaje && <p role="status" className="card text-green-800">{mensaje}</p>}
