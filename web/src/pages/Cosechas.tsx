@@ -24,7 +24,8 @@ function fechaExcel(v: unknown): string {
 export default function Cosechas() {
   const { fincas, puedeGestionarCosechas, cargando: authCargando } = useAuth();
   const hoy = iso(new Date());
-  const [desde, setDesde] = useState(`${hoy.slice(0, 7)}-01`), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
+  const inicio30Dias = iso(new Date(Date.now() - 30 * 86400000));
+  const [desde, setDesde] = useState(inicio30Dias), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
   const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
   const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
   const [catalogo, setCatalogo] = useState<OpcionCultivo[]>([]);
