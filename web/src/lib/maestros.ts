@@ -132,7 +132,23 @@ async function usuariosAdmin(cuerpo: Record<string, unknown>): Promise<string> {
   return j.ok;
 }
 export async function crearUsuario(fd: FormData) {
-  return usuariosAdmin({ accion: "crear", email: s(fd, "email"), nombre: s(fd, "nombre"), password: fd.get("password"), rol: s(fd, "rol"), fincas: fd.getAll("fincas") });
+  const email = s(fd, "email"), rol = s(fd, "rol") ?? "";
+  if (!ROLES.includes(rol)) throw new Error("Rol no válido");
+  // La función cloud antigua aún valida una lista sin «produccion». Se crea
+  // como encargado y, dentro de la sesión del administrador, se eleva al rol
+  // final una vez que existe el perfil.
+  const resultado = await usuariosAdmin({ accion: "crear", email, nombre: s(fd, "nombre"), password: fd.get("password"), rol: rol === "produccion" ? "encargado" : rol, fincas: fd.getAll("fincas") });
+  if (rol !== "produccion") return resultado;
+  let id: string | null = null;
+  for (let intento = 0; intento < 5 && !id; intento++) {
+    const r = await db.from("profiles").select("id").eq("email", email).maybeSingle();
+    check(r.error);
+    id = r.data?.id ?? null;
+    if (!id) await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  if (!id) throw new Error("Usuario creado, pero no se pudo asignar el rol Producción. Vuelve a editarlo desde Usuarios.");
+  check((await db.from("profiles").update({ rol }).eq("id", id)).error);
+  return "Usuario creado con rol Producción.";
 }
 export async function cambiarPassword(fd: FormData) {
   return usuariosAdmin({ accion: "password", id: s(fd, "id"), password: fd.get("password") });
