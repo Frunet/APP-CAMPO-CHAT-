@@ -5,6 +5,7 @@ import { Field, msgError, useCarga } from "../ui";
 import { iso, fecha, num } from "../lib/format";
 
 type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string; cultivo: string; variedad: string | null; kg: number; observaciones: string | null };
+type OpcionCultivo = { id: string; cultivo: string; variedad: string | null };
 const decimal = (v: string) => Number(v.trim().replace(",", "."));
 
 export default function Cosechas() {
@@ -13,9 +14,14 @@ export default function Cosechas() {
   const [desde, setDesde] = useState(`${hoy.slice(0, 7)}-01`), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
   const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
   const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
+  const [catalogo, setCatalogo] = useState<OpcionCultivo[]>([]);
   useEffect(() => {
     if (!nueva.finca_id && fincas[0]) setNueva((x) => ({ ...x, finca_id: fincas[0].id }));
   }, [fincas, nueva.finca_id]);
+  useEffect(() => {
+    db.from("cultivos_maestro").select("id,cultivo,variedad").eq("activo", true).order("cultivo").order("variedad")
+      .then(({ data }) => setCatalogo((data ?? []) as OpcionCultivo[]));
+  }, []);
   const { datos, error, cargando, recargar } = useCarga(async () => {
     if (!desde || !hasta || hasta < desde) throw new Error("Revisa el periodo.");
     let q = db.from("cosechas").select("id,fecha,finca_id,cultivo,variedad,kg,observaciones,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("cultivo");
@@ -25,6 +31,8 @@ export default function Cosechas() {
     return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca_id: x.finca_id, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), observaciones: x.observaciones })) as FilaCosecha[];
   }, [desde, hasta, finca]);
   const cultivos = [...new Set((datos ?? []).map((x) => x.cultivo))].sort((a, b) => a.localeCompare(b, "es"));
+  const productos = [...new Set(catalogo.map((x) => x.cultivo))].sort((a, b) => a.localeCompare(b, "es"));
+  const variedades = catalogo.filter((x) => x.cultivo === nueva.cultivo && x.variedad).map((x) => x.variedad as string);
   const filas = useMemo(() => (datos ?? []).filter((x) => !cultivo || x.cultivo === cultivo), [datos, cultivo]);
   const total = filas.reduce((s, x) => s + x.kg, 0);
 
@@ -62,8 +70,8 @@ export default function Cosechas() {
       <form onSubmit={crear} className="mt-3 grid gap-3 sm:grid-cols-3">
         <Field label="Fecha *"><input type="date" className="input" value={nueva.fecha} onChange={(e) => setNueva((x) => ({ ...x, fecha: e.target.value }))} /></Field>
         <Field label="Finca *"><select className="input" value={nueva.finca_id} onChange={(e) => setNueva((x) => ({ ...x, finca_id: e.target.value }))}><option value="">Elige…</option>{fincas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></Field>
-        <Field label="Cultivo *"><input className="input" value={nueva.cultivo} onChange={(e) => setNueva((x) => ({ ...x, cultivo: e.target.value }))} placeholder="Aguacate" /></Field>
-        <Field label="Variedad"><input className="input" value={nueva.variedad} onChange={(e) => setNueva((x) => ({ ...x, variedad: e.target.value }))} placeholder="Hass" /></Field>
+        <Field label="Producto *"><select required className="input" value={nueva.cultivo} onChange={(e) => setNueva((x) => ({ ...x, cultivo: e.target.value, variedad: "" }))}><option value="">Elige…</option>{productos.map((x) => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Variedad"><select className="input" value={nueva.variedad} onChange={(e) => setNueva((x) => ({ ...x, variedad: e.target.value }))}><option value="">Sin variedad</option>{variedades.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Kg *"><input inputMode="decimal" className="input" value={nueva.kg} onChange={(e) => setNueva((x) => ({ ...x, kg: e.target.value }))} placeholder="0" /></Field>
         <Field label="Observaciones"><input className="input" value={nueva.observaciones} onChange={(e) => setNueva((x) => ({ ...x, observaciones: e.target.value }))} placeholder="Sector 10…" /></Field>
         <div className="col-span-full"><button className="btn">Guardar cosecha</button></div>
