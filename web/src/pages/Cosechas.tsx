@@ -6,6 +6,7 @@ import { iso, fecha, num } from "../lib/format";
 
 type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string; cultivo: string; variedad: string | null; kg: number; observaciones: string | null };
 type OpcionCultivo = { id: string; cultivo: string; variedad: string | null };
+type FilaDetalle = { id: string; fecha: string; finca: string; cultivo: string; variedad: string | null; kg: number; destrio_kg: number; calibres: Record<string, number>; albaran: string | null };
 const decimal = (v: string) => Number(v.trim().replace(",", "."));
 
 export default function Cosechas() {
@@ -30,11 +31,20 @@ export default function Cosechas() {
     if (r.error) throw new Error(r.error.message);
     return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca_id: x.finca_id, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), observaciones: x.observaciones })) as FilaCosecha[];
   }, [desde, hasta, finca]);
+  const { datos: detalles, error: errorDetalles, cargando: cargandoDetalles } = useCarga(async () => {
+    let q = db.from("cosechas_detalle").select("id,fecha,cultivo,variedad,kg,destrio_kg,calibres,albaran,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("albaran");
+    if (finca) q = q.eq("finca_id", finca);
+    const r = await q;
+    if (r.error) throw new Error(r.error.message);
+    return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), destrio_kg: Number(x.destrio_kg ?? 0), calibres: x.calibres ?? {}, albaran: x.albaran })) as FilaDetalle[];
+  }, [desde, hasta, finca]);
   const cultivos = [...new Set((datos ?? []).map((x) => x.cultivo))].sort((a, b) => a.localeCompare(b, "es"));
   const productos = [...new Set(catalogo.map((x) => x.cultivo))].sort((a, b) => a.localeCompare(b, "es"));
   const variedades = catalogo.filter((x) => x.cultivo === nueva.cultivo && x.variedad).map((x) => x.variedad as string);
   const filas = useMemo(() => (datos ?? []).filter((x) => !cultivo || x.cultivo === cultivo), [datos, cultivo]);
   const total = filas.reduce((s, x) => s + x.kg, 0);
+  const totalDetalle = (detalles ?? []).reduce((s, x) => s + x.kg, 0);
+  const calibreTexto = (x: Record<string, number>) => Object.entries(x).map(([k, v]) => `${k}: ${num(v, 1)}%`).join(" · ");
 
   async function guardar(f: FilaCosecha) {
     const kg = decimal(kgEditado);
@@ -87,5 +97,9 @@ export default function Cosechas() {
       </table>
       {!filas.length && !cargando && <p className="p-4 text-sm text-stone-500">No hay cosechas para estos filtros.</p>}
     </div>
+    {(errorDetalles || (detalles ?? []).length > 0) && <section className="card space-y-3">
+      <div><h2 className="font-semibold">Detalle de calibres</h2><p className="text-sm text-stone-500">Los calibres se expresan en porcentaje y el destrío en kilos. {cargandoDetalles ? "Cargando…" : `${detalles?.length ?? 0} línea(s) · ${num(totalDetalle, 2)} kg detallados`}</p></div>
+      {errorDetalles ? <p role="alert" className="text-red-700">{errorDetalles}</p> : <div className="overflow-x-auto"><table className="w-full min-w-[58rem]"><thead><tr>{["Fecha", "Finca", "Albarán", "Producto", "Variedad", "Kg", "Destrío kg", "Calibres (%)"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead><tbody>{(detalles ?? []).map((x) => <tr key={x.id}><td className="td">{fecha(x.fecha)}</td><td className="td">{x.finca}</td><td className="td">{x.albaran ?? "—"}</td><td className="td">{x.cultivo}</td><td className="td">{x.variedad ?? "—"}</td><td className="td text-right">{num(x.kg, 2)}</td><td className="td text-right">{num(x.destrio_kg, 2)}</td><td className="td text-xs">{calibreTexto(x.calibres) || "—"}</td></tr>)}</tbody></table></div>}
+    </section>}
   </div>;
 }
