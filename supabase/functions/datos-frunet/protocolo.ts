@@ -4,6 +4,7 @@ const definiciones = [
   ["resumen_horas","Resumen de horas","Suma horas de personal y extras por grupo, finca, trabajador, tarea o día. Las extras están incluidas en el total."],
   ["partes","Trabajos realizados","Consulta hasta 300 partes, tareas realizadas, detalles y horas del periodo. No confundir con tareas pendientes."],
   ["cosechas","Cosechas recolectadas","Consulta hasta 300 cosechas con fecha, finca, sector, variedad y kilos recolectados."],
+  ["detalle_cosechas","Calibres y destrío","Consulta hasta 300 líneas de cosecha con fecha, finca, variedad, kilos, destrío en kg y calibres expresados en porcentaje."],
   ["tareas","Calendario","Consulta hasta 300 tareas del calendario autorizadas: título, descripción, fecha, semana, responsable y estado. Filtra pendientes, completadas o todas."],
   ["costes","Costes de mano de obra","Consulta costes históricos de personal por grupo, finca, trabajador, tarea o día. Solo para administrador y responsables. Señala importes ausentes y totales parciales; no inventa tarifas."]
 ];
