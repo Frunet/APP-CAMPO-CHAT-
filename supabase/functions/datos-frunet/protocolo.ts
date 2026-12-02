@@ -1,8 +1,9 @@
-export const FILTROS = { desde:{type:"string",description:"Fecha inicial AAAA-MM-DD"}, hasta:{type:"string",description:"Fecha final AAAA-MM-DD"}, finca:{type:"string",description:"Nombre de finca o grupo PAI, FRUNET o LOMAS"}, trabajador:{type:"string",description:"Nombre o código de trabajador"}, agrupar:{type:"string",enum:["grupo","finca","trabajador","tarea","dia"]}, estado:{type:"string",enum:["todas","pendientes","completadas"],description:"Estado de las tareas del calendario"} };
+export const FILTROS = { desde:{type:"string",description:"Fecha inicial AAAA-MM-DD"}, hasta:{type:"string",description:"Fecha final AAAA-MM-DD"}, finca:{type:"string",description:"Nombre de finca o grupo PAI, FRUNET o LOMAS"}, trabajador:{type:"string",description:"Nombre o código de trabajador"}, sector:{type:"string",description:"Sector de la finca, si está registrado"}, agrupar:{type:"string",enum:["grupo","finca","trabajador","tarea","dia"]}, estado:{type:"string",enum:["todas","pendientes","completadas"],description:"Estado de las tareas del calendario"} };
 const definiciones = [
   ["catalogo","Personal y fincas","Consulta las fincas autorizadas y trabajadores activos, sin tarifas."],
   ["resumen_horas","Resumen de horas","Suma horas de personal y extras por grupo, finca, trabajador, tarea o día. Las extras están incluidas en el total."],
   ["partes","Trabajos realizados","Consulta hasta 300 partes, tareas realizadas, detalles y horas del periodo. No confundir con tareas pendientes."],
+  ["cosechas","Cosechas recolectadas","Consulta hasta 300 cosechas con fecha, finca, sector, variedad y kilos recolectados."],
   ["tareas","Calendario","Consulta hasta 300 tareas del calendario autorizadas: título, descripción, fecha, semana, responsable y estado. Filtra pendientes, completadas o todas."],
   ["costes","Costes de mano de obra","Consulta costes históricos de personal por grupo, finca, trabajador, tarea o día. Solo para administrador y responsables. Señala importes ausentes y totales parciales; no inventa tarifas."]
 ];
