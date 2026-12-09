@@ -58,6 +58,8 @@ export default function Cosechas() {
   const filas = useMemo(() => (datos ?? []).filter((x) => !cultivo || x.cultivo === cultivo), [datos, cultivo]);
   const total = filas.reduce((s, x) => s + x.kg, 0);
   const totalDetalle = (detalles ?? []).reduce((s, x) => s + x.kg, 0);
+  const totalDestrio = (detalles ?? []).reduce((s, x) => s + x.destrio_kg, 0);
+  const porcentajeDestrio = totalDetalle > 0 ? (totalDestrio / totalDetalle) * 100 : 0;
   const calibreTexto = (x: Record<string, number>) => Object.entries(x).map(([k, v]) => `${k}: ${num(v, 1)}%`).join(" · ");
 
   async function guardar(f: FilaCosecha) {
@@ -153,7 +155,11 @@ export default function Cosechas() {
     {error && <p role="alert" className="card text-red-700">{error}</p>}
     {errorGuardar && <p role="alert" className="card text-red-700">{errorGuardar}</p>}
     {mensaje && <p role="status" className="card text-green-800">{mensaje}</p>}
-    <div className="flex flex-wrap items-center gap-3 text-sm text-stone-600"><span>{cargando ? "Cargando…" : `${filas.length} registro(s)`} · <b>{num(total, 2)} kg</b></span></div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="card"><div className="text-xs font-medium text-stone-500">Registros</div><div className="text-2xl font-black text-brand-900">{cargando ? "…" : filas.length}</div></div>
+      <div className="card"><div className="text-xs font-medium text-stone-500">Kg cosechados</div><div className="text-2xl font-black text-brand-900">{num(total, 2)} <span className="text-sm font-bold">kg</span></div></div>
+      <div className="card col-span-2 sm:col-span-1"><div className="text-xs font-medium text-stone-500">Destrío sobre el total</div><div className="text-3xl font-black text-red-700">{num(porcentajeDestrio, 2)}<span className="text-lg">%</span></div><div className="text-xs text-stone-500">{num(totalDestrio, 2)} kg de {num(totalDetalle, 2)} kg detallados</div></div>
+    </div>
     <div className="card overflow-x-auto p-0">
       <table className="w-full min-w-[42rem]"><thead><tr>{["Fecha", "Finca", "Cultivo", "Variedad", "Kg", "Observaciones", "Acción"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
         <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button>)}</td></tr>)}</tbody>

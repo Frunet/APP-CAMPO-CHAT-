@@ -24,6 +24,10 @@ export async function registrarHoras(e: EntradaHoras): Promise<string> {
   const { data: vars } = await db.from("cultivos_maestro").select("id,cultivo,variedad").eq("activo", true);
 
   const lineas: { mayor: string; tarea: string; h: number; extra: number; actividad: string | null; kg?: number; cultivo?: string; variedad?: string | null }[] = [];
+  const iCosecha = CAMPOS_HORAS.findIndex((c) => c.cosecha);
+  const horasCosecha = iCosecha >= 0 ? e.horas[iCosecha] ?? "" : "";
+  const cosechaActiva = (dec(horasCosecha) ?? 0) > 0;
+  if (!cosechaActiva && (e.kg ?? "").trim()) falla("Los kg solo se pueden introducir en la tarea Cosecha");
   CAMPOS_HORAS.forEach((c, i) => {
     const h = dec(e.horas[i] ?? "");
     if (h == null || h === 0) return;
