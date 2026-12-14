@@ -27,6 +27,7 @@ export default function Cosechas() {
   const inicio30Dias = iso(new Date(Date.now() - 30 * 86400000));
   const [desde, setDesde] = useState(inicio30Dias), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
   const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
+  const [editandoDetalle, setEditandoDetalle] = useState<string | null>(null), [kgDetalleEditado, setKgDetalleEditado] = useState(""), [destrioDetalleEditado, setDestrioDetalleEditado] = useState(""), [albaranDetalleEditado, setAlbaranDetalleEditado] = useState("");
   const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
   const [catalogo, setCatalogo] = useState<OpcionCultivo[]>([]);
   const [excel, setExcel] = useState<LineaExcel[]>([]), [excelNombre, setExcelNombre] = useState(""), [excelError, setExcelError] = useState(""), [subiendoExcel, setSubiendoExcel] = useState(false);
@@ -70,6 +71,32 @@ export default function Cosechas() {
     if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo actualizar la cosecha.");
     else { setMensaje("Kilos actualizados."); setEditando(null); recargar(); }
     setEditando(null);
+  }
+
+  async function eliminar(f: FilaCosecha) {
+    if (!window.confirm(`¿Eliminar la línea de ${num(f.kg, 2)} kg del ${fecha(f.fecha)} en ${f.finca}?`)) return;
+    setErrorGuardar(""); setMensaje("");
+    const r = await db.from("cosechas").delete().eq("id", f.id).select("id");
+    if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo eliminar la cosecha.");
+    else { setMensaje("Línea de cosecha eliminada."); recargar(); }
+  }
+
+  async function guardarDetalle(f: FilaDetalle) {
+    const kg = decimal(kgDetalleEditado), destrio = decimal(destrioDetalleEditado);
+    if (!Number.isFinite(kg) || kg <= 0 || kg > 10_000_000) { setErrorGuardar("Los kilos deben ser mayores que cero."); return; }
+    if (!Number.isFinite(destrio) || destrio < 0 || destrio > kg) { setErrorGuardar("El destrío debe estar entre cero y los kilos de la línea."); return; }
+    setErrorGuardar(""); setMensaje("");
+    const r = await db.from("cosechas_detalle").update({ kg, destrio_kg: destrio, albaran: albaranDetalleEditado.trim() || null }).eq("id", f.id).select("id");
+    if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo actualizar la línea de detalle.");
+    else { setMensaje("Línea de detalle actualizada."); setEditandoDetalle(null); recargarDetalles(); }
+  }
+
+  async function eliminarDetalle(f: FilaDetalle) {
+    if (!window.confirm(`¿Eliminar la línea ${f.albaran ?? "sin albarán"} de ${num(f.kg, 2)} kg del ${fecha(f.fecha)}?`)) return;
+    setErrorGuardar(""); setMensaje("");
+    const r = await db.from("cosechas_detalle").delete().eq("id", f.id).select("id");
+    if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo eliminar la línea de detalle.");
+    else { setMensaje("Línea de detalle eliminada."); recargarDetalles(); }
   }
 
   async function crear(ev: React.FormEvent) {
@@ -162,7 +189,7 @@ export default function Cosechas() {
     </div>
     <div className="card overflow-x-auto p-0">
       <table className="w-full min-w-[42rem]"><thead><tr>{["Fecha", "Finca", "Cultivo", "Variedad", "Kg", "Observaciones", "Acción"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button>)}</td></tr>)}</tbody>
+        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <><button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button> · <button type="button" className="text-red-700 underline" onClick={() => eliminar(f)}>Eliminar</button></>)}</td></tr>)}</tbody>
       </table>
       {!filas.length && !cargando && <p className="p-4 text-sm text-stone-500">No hay cosechas para estos filtros.</p>}
     </div>
@@ -170,7 +197,7 @@ export default function Cosechas() {
       <div><h2 className="text-xl font-extrabold text-brand-900">📊 Detalle de calibres</h2><p className="mt-1 text-sm text-stone-700">Los calibres se expresan en porcentaje y el destrío en kilos.</p></div>
       {!errorDetalles && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3"><div className="rounded-xl bg-white p-3 shadow-sm"><div className="text-xs font-medium text-stone-500">Líneas</div><div className="text-xl font-bold text-brand-900">{detalles?.length ?? 0}</div></div><div className="rounded-xl bg-white p-3 shadow-sm"><div className="text-xs font-medium text-stone-500">Kg detallados</div><div className="text-xl font-bold text-brand-900">{num(totalDetalle, 2)}</div></div><div className="rounded-xl bg-white p-3 shadow-sm"><div className="text-xs font-medium text-stone-500">Destrío kg</div><div className="text-xl font-bold text-red-700">{num((detalles ?? []).reduce((s, x) => s + x.destrio_kg, 0), 2)}</div></div></div>}
       {cargandoDetalles && <p className="text-sm text-stone-600">Cargando detalle…</p>}
-      {errorDetalles ? <p role="alert" className="text-red-700">{errorDetalles}</p> : <div className="grid gap-4 lg:grid-cols-2">{(detalles ?? []).map((x) => <article key={x.id} className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3 border-b border-emerald-100 pb-3"><div><div className="text-lg font-extrabold text-brand-900">{x.cultivo} · {x.variedad ?? "Sin variedad"}</div><div className="mt-1 text-sm text-stone-600">{fecha(x.fecha)} · {x.albaran ?? "Sin albarán"}</div></div><div className="text-right"><div className="text-2xl font-black text-stone-900">{num(x.kg, 2)} <span className="text-sm font-bold">kg</span></div><div className="text-sm font-bold text-red-700">Destrío {num(x.destrio_kg, 2)} kg</div></div></div>{Object.keys(x.calibres).length ? <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">{Object.entries(x.calibres).map(([k, v]) => <div key={k}><div className="mb-1 flex justify-between text-xs font-bold text-stone-700"><span>{k}</span><span>{num(v, 1)}%</span></div><div className="h-2 overflow-hidden rounded-full bg-emerald-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, Math.max(0, v))}%` }} /></div></div>)}</div> : <p className="mt-3 rounded-lg bg-stone-50 p-2 text-sm text-stone-500">Sin desglose de calibres en esta línea.</p>}</article>)}</div>}
+      {errorDetalles ? <p role="alert" className="text-red-700">{errorDetalles}</p> : <div className="grid gap-4 lg:grid-cols-2">{(detalles ?? []).map((x) => <article key={x.id} className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm"><div className="flex items-start justify-between gap-3 border-b border-emerald-100 pb-3"><div><div className="text-lg font-extrabold text-brand-900">{x.cultivo} · {x.variedad ?? "Sin variedad"}</div>{editandoDetalle === x.id ? <div className="mt-2 grid gap-2 sm:grid-cols-3"><label className="text-xs font-bold text-stone-600">Albarán<input className="input input-sm mt-1" value={albaranDetalleEditado} onChange={(e) => setAlbaranDetalleEditado(e.target.value)} /></label><label className="text-xs font-bold text-stone-600">Kg<input inputMode="decimal" className="input input-sm mt-1" value={kgDetalleEditado} onChange={(e) => setKgDetalleEditado(e.target.value)} /></label><label className="text-xs font-bold text-stone-600">Destrío kg<input inputMode="decimal" className="input input-sm mt-1" value={destrioDetalleEditado} onChange={(e) => setDestrioDetalleEditado(e.target.value)} /></label></div> : <div className="mt-1 text-sm text-stone-600">{fecha(x.fecha)} · {x.albaran ?? "Sin albarán"}</div>}</div><div className="text-right">{editandoDetalle === x.id ? <div className="flex flex-wrap justify-end gap-2"><button type="button" className="text-green-800 underline" onClick={() => guardarDetalle(x)}>Guardar</button><button type="button" className="underline" onClick={() => setEditandoDetalle(null)}>Cancelar</button></div> : <>{puedeGestionarCosechas && <div className="mb-2 flex flex-wrap justify-end gap-2 text-sm"><button type="button" className="text-green-800 underline" onClick={() => { setEditandoDetalle(x.id); setKgDetalleEditado(String(x.kg)); setDestrioDetalleEditado(String(x.destrio_kg)); setAlbaranDetalleEditado(x.albaran ?? ""); setErrorGuardar(""); }}>Editar</button><button type="button" className="text-red-700 underline" onClick={() => eliminarDetalle(x)}>Eliminar</button></div>}<div className="text-2xl font-black text-stone-900">{num(x.kg, 2)} <span className="text-sm font-bold">kg</span></div><div className="text-sm font-bold text-red-700">Destrío {num(x.destrio_kg, 2)} kg</div></>}</div></div>{Object.keys(x.calibres).length ? <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">{Object.entries(x.calibres).map(([k, v]) => <div key={k}><div className="mb-1 flex justify-between text-xs font-bold text-stone-700"><span>{k}</span><span>{num(v, 1)}%</span></div><div className="h-2 overflow-hidden rounded-full bg-emerald-100"><div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, Math.max(0, v))}%` }} /></div></div>)}</div> : <p className="mt-3 rounded-lg bg-stone-50 p-2 text-sm text-stone-500">Sin desglose de calibres en esta línea.</p>}</article>)}</div>}
     </section>}
   </div>;
 }
