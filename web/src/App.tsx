@@ -16,11 +16,38 @@ import MiPersonal from "./pages/MiPersonal";
 import ConexionChatGPT, { idAutorizacion } from "./pages/ConexionChatGPT";
 import Cosechas from "./pages/Cosechas";
 
-const MENU: { to: string; texto: string; solo?: "gestion" | "admin" | "hist" | "registro" }[] = [
+type OpcionMenu = { to: string; texto: string; solo?: "gestion" | "admin" | "hist" | "registro" };
+
+const MENU_PRINCIPAL: OpcionMenu[] = [
   { to: "/ayer", texto: "Ayer" },
-  { to: "/horas", texto: "⏱️ Horas" }, { to: "/ultimos7", texto: "📅 Últimos 7 días" }, { to: "/cosechas", texto: "🌾 Cosechas" }, { to: "/calendario", texto: "🗓️ Calendario" }, { to: "/historial", texto: "📚 Historial", solo: "hist" }, { to: "/nominas", texto: "🧾 Nóminas", solo: "gestion" }, { to: "/maestros", texto: "🗂️ Maestros", solo: "admin" },
-  { to: "/importar", texto: "Importar Excel", solo: "admin" }, { to: "/costes", texto: "Costes", solo: "gestion" },
-  { to: "/personal", texto: "Mi personal", solo: "registro" },
+  { to: "/horas", texto: "⏱️ Horas" },
+  { to: "/cosechas", texto: "🌾 Cosechas" },
+  { to: "/calendario", texto: "🗓️ Calendario" },
+];
+
+const MENU_GRUPOS: { texto: string; opciones: OpcionMenu[] }[] = [
+  {
+    texto: "Consultas",
+    opciones: [
+      { to: "/ultimos7", texto: "📅 Últimos 7 días" },
+      { to: "/historial", texto: "📚 Historial", solo: "hist" },
+    ],
+  },
+  {
+    texto: "Gestión",
+    opciones: [
+      { to: "/nominas", texto: "🧾 Nóminas", solo: "gestion" },
+      { to: "/costes", texto: "Costes", solo: "gestion" },
+      { to: "/personal", texto: "Mi personal", solo: "registro" },
+    ],
+  },
+  {
+    texto: "Configuración",
+    opciones: [
+      { to: "/maestros", texto: "🗂️ Maestros", solo: "admin" },
+      { to: "/importar", texto: "Importar Excel", solo: "admin" },
+    ],
+  },
 ];
 
 /** Guarda la altura de la cabecera (--cab-h) para que Horas ocupe justo el resto de la pantalla. Función estable: se ejecuta una sola vez. */
@@ -39,6 +66,10 @@ function Shell() {
   if (!perfil) return <p className="mt-[30vh] text-center text-stone-500">Tu usuario no tiene perfil activo. Habla con el administrador.</p>;
   if (perfil.rol === "produccion" && ruta !== "/cosechas") return <Navigate to="/cosechas" />;
 
+  const puedeVer = (m: OpcionMenu) => !m.solo || (m.solo === "admin" ? esAdmin : m.solo === "registro" ? puedeRegistrar : m.solo === "hist" ? (perfil.rol === "administrador" || perfil.rol === "encargado") : puedeGestionar);
+  const opcionesPrincipales = MENU_PRINCIPAL.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : puedeVer(m));
+  const gruposVisibles = MENU_GRUPOS.map((grupo) => ({ ...grupo, opciones: grupo.opciones.filter(puedeVer) })).filter((grupo) => grupo.opciones.length > 0);
+
   const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
   return (
     <div className="fr-fondo min-h-screen" style={fondo}>
@@ -46,9 +77,22 @@ function Shell() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <span className="fr-marca flex items-center gap-2"><img src={`${import.meta.env.BASE_URL}logo.png`} alt="FRUNET" className="fr-logo" /><small>Control de fincas</small></span>
           <nav className="fr-nav flex flex-wrap gap-2 text-sm">
-            {MENU.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : !m.solo || (m.solo === "admin" ? esAdmin : m.solo === "registro" ? puedeRegistrar : m.solo === "hist" ? (perfil.rol === "administrador" || perfil.rol === "encargado") : puedeGestionar)).map((m) => (
+            {opcionesPrincipales.map((m) => (
               <Link key={m.to} to={m.to} className={`fr-pestana ${(ruta === m.to || (m.to === "/ayer" && (ruta === "/" || ruta === "/hoy"))) ? "fr-pestana-activa" : ""}`}>{m.texto}</Link>
             ))}
+            {gruposVisibles.map((grupo) => {
+              const grupoActivo = grupo.opciones.some((m) => ruta === m.to);
+              return (
+                <details key={grupo.texto} className="fr-menu-grupo" open={grupoActivo}>
+                  <summary className={`fr-pestana fr-menu-resumen ${grupoActivo ? "fr-pestana-activa" : ""}`}>{grupo.texto}<span aria-hidden="true">⌄</span></summary>
+                  <div className="fr-menu-desplegable">
+                    {grupo.opciones.map((m) => (
+                      <Link key={m.to} to={m.to} className={`fr-menu-opcion ${ruta === m.to ? "fr-menu-opcion-activa" : ""}`}>{m.texto}</Link>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
           </nav>
           <span className="fr-usuario ml-auto flex items-center gap-2 text-xs text-stone-600">
             <span className="fr-usuario-texto">{perfil.nombre} · {perfil.rol}</span>
