@@ -15,6 +15,7 @@ import Costes from "./pages/Costes";
 import MiPersonal from "./pages/MiPersonal";
 import ConexionChatGPT, { idAutorizacion } from "./pages/ConexionChatGPT";
 import Cosechas from "./pages/Cosechas";
+import Informes from "./pages/Informes";
 
 type OpcionMenu = { to: string; texto: string; solo?: "gestion" | "admin" | "hist" | "registro" };
 
@@ -29,6 +30,7 @@ const MENU_GRUPOS: { texto: string; opciones: OpcionMenu[] }[] = [
     opciones: [
       { to: "/ayer", texto: "Ayer" },
       { to: "/cosechas", texto: "🌾 Cosechas" },
+      { to: "/informes", texto: "📊 Informes (demo)" },
       { to: "/ultimos7", texto: "📅 Últimos 7 días" },
       { to: "/historial", texto: "📚 Historial", solo: "hist" },
     ],
@@ -70,7 +72,7 @@ function Shell() {
   const opcionesPrincipales = MENU_PRINCIPAL.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : puedeVer(m));
   const gruposVisibles = (perfil.rol === "produccion" ? [] : MENU_GRUPOS).map((grupo) => ({ ...grupo, opciones: grupo.opciones.filter(puedeVer) })).filter((grupo) => grupo.opciones.length > 0);
 
-  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
+  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : ruta === "/informes" ? Informes : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
   return (
     <div className="fr-fondo min-h-screen" style={fondo}>
       <header ref={medirCabecera} className="fr-cabecera sticky top-0 z-10">
