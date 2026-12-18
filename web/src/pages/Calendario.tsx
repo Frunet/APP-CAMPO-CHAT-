@@ -78,8 +78,9 @@ function FilaTarea({ t, editable, usuarios, alCambiar }: { t: Tarea; editable: b
   const quien = usuarios.find((u) => u.id === t.asignado_a)?.nombre;
 
   async function alternar() {
-    const { error } = await db.from("tareas").update({ completada: !t.completada }).eq("id", t.id);
+    const { data, error } = await db.from("tareas").update({ completada: !t.completada }).eq("id", t.id).select("id").maybeSingle();
     if (error) return setAviso(msgError(error));
+    if (!data) return setAviso("No se pudo cambiar el estado de la tarea.");
     alCambiar();
   }
   async function eliminar() {
@@ -93,7 +94,7 @@ function FilaTarea({ t, editable, usuarios, alCambiar }: { t: Tarea; editable: b
     <li className="flex items-start gap-3 rounded-xl bg-white px-3 py-2.5" style={{ border: `2px solid ${color(t.tipo)}` }}>
       <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={t.completada} disabled={!editable} onChange={alternar} aria-label={t.completada ? "Marcar como pendiente" : "Marcar como hecha"} />
       <div className="min-w-0 flex-1">
-        <p className={`font-bold ${t.completada ? "text-stone-400 line-through" : ""}`}>{t.titulo}</p>
+        <p className="font-bold">{t.titulo}</p>
         <p className="text-xs text-stone-600">
           <span className="font-bold" style={{ color: color(t.tipo) }}>{nombreTipo(t.tipo)}</span>
           {t.fincas?.nombre && <> · {t.fincas.nombre}</>}{quien && <> · {quien}</>}{t.fecha && <> · {fecha(t.fecha)}</>}
@@ -109,6 +110,41 @@ function FilaTarea({ t, editable, usuarios, alCambiar }: { t: Tarea; editable: b
       )}
     </li>
   );
+}
+
+function consultarTareas(finca: string, usuario: string | null, completada: boolean) {
+  let q = db.from("tareas").select("id,titulo,descripcion,tipo,fecha,finca_id,completada,asignado_a,created_by,fincas(nombre)").eq("completada", completada);
+  if (finca) q = q.eq("finca_id", finca);
+  if (usuario !== null) q = q.eq("asignado_a", usuario);
+  return q;
+}
+
+function Realizadas({ finca, usuario, usuarios, editable, recargar }: {
+  finca: string; usuario: string | null; usuarios: Usuario[]; editable: boolean; recargar: () => void;
+}) {
+  const [pagina, setPagina] = useState(0);
+  const inicio = pagina * 20;
+  const { datos, error, cargando } = useCarga(async () => {
+    const { data, error } = await consultarTareas(finca, usuario, true)
+      .order("fecha", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
+      .order("id").range(inicio, inicio + 20);
+    if (error) throw new Error(error.message);
+    return data as unknown as Tarea[];
+  }, [inicio]);
+  if (cargando) return <p role="status">Cargando tareas realizadas…</p>;
+  if (error || !datos) return <p role="alert" className="text-red-700">{error || "No se pudo cargar el historial."}</p>;
+  return <>
+    <p className="text-xs text-stone-600">Todos los meses, por fecha prevista. Las tareas sin fecha aparecen al final.
+      {editable && " Desmarca una tarea para devolverla a pendientes."}</p>
+    {!datos.length && <p className="text-sm">No hay tareas realizadas con estos filtros.</p>}
+    <ul className="space-y-2">{datos.slice(0, 20).map(t =>
+      <FilaTarea key={t.id} t={t} editable={editable} usuarios={usuarios} alCambiar={recargar} />
+    )}</ul>
+    <div className="flex justify-between">
+      {pagina > 0 && <button className="btn-ghost" onClick={() => setPagina(pagina - 1)}>Anterior</button>}
+      {datos.length > 20 && <button className="btn-ghost ml-auto" onClick={() => setPagina(pagina + 1)}>Siguiente</button>}
+    </div>
+  </>;
 }
 
 /** Calendario de tareas por hacer: vista de mes, tareas de cada día y lista de pendientes sin fecha. */
@@ -131,27 +167,20 @@ export default function Calendario() {
   const celdas = Array.from({ length: 42 }, (_, i) => sumarDias(inicio, i));
   const desde = dia(celdas[0]), hasta = dia(celdas[41]);
 
-  const { datos, error, cargando, recargar } = useCarga(async () => {
-    const sel = "id,titulo,descripcion,tipo,fecha,finca_id,completada,asignado_a,created_by,fincas(nombre)";
-    let q = db.from("tareas").select(sel).gte("fecha", desde).lte("fecha", hasta).order("fecha").order("created_at");
-    let sinFecha = db.from("tareas").select(sel).is("fecha", null).order("created_at", { ascending: false });
-    if (finca) { q = q.eq("finca_id", finca); sinFecha = sinFecha.eq("finca_id", finca); }
-    const verTodo = verTodos && vista === "todos";
-    if (!verTodo) {
-      if (verTodos && vista !== "mio") { q = q.eq("asignado_a", vista); sinFecha = sinFecha.eq("asignado_a", vista); }
-      else { q = q.eq("asignado_a", yo); sinFecha = sinFecha.eq("asignado_a", yo); }
-    }
-    let vencidas = db.from("tareas").select(sel).lt("fecha", hoy).eq("completada", false).order("fecha").order("created_at");
-    if (finca) vencidas = vencidas.eq("finca_id", finca);
-    if (!verTodo) {
-      if (verTodos && vista !== "mio") vencidas = vencidas.eq("asignado_a", vista);
-      else vencidas = vencidas.eq("asignado_a", yo);
-    }
+  const usuario = !verTodos || vista === "mio" ? yo : vista === "todos" ? null : vista;
+  const [historial, setHistorial] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const { datos, error, cargando, recargar: actualizar } = useCarga(async () => {
+    const pendientes = () => consultarTareas(finca, usuario, false);
+    const q = pendientes().gte("fecha", desde).lte("fecha", hasta).order("fecha").order("created_at");
+    const sinFecha = pendientes().is("fecha", null).order("created_at", { ascending: false });
+    const vencidas = pendientes().lt("fecha", hoy).order("fecha").order("created_at");
     const [a, b, c, u] = await Promise.all([q, sinFecha, vencidas, verTodos ? db.from("profiles").select("id,nombre").eq("activo", true).order("nombre") : Promise.resolve({ data: [] as Usuario[], error: null })]);
     if (a.error) throw new Error(a.error.message);
     if (b.error || c.error) throw new Error((b.error ?? c.error)?.message ?? "No se pudieron cargar las tareas");
     return { tareas: (a.data ?? []) as unknown as Tarea[], sinFecha: (b.data ?? []) as unknown as Tarea[], vencidas: (c.data ?? []) as unknown as Tarea[], usuarios: (u.data ?? []) as Usuario[] };
-  }, [desde, finca, verTodos, vista, yo]);
+  }, [desde, finca, verTodos, usuario, hoy]);
+  const recargar = () => { actualizar(); setRevision(n => n + 1); };
 
   const tareas = datos?.tareas ?? [], sinFecha = datos?.sinFecha ?? [], vencidas = datos?.vencidas ?? [], usuarios = datos?.usuarios ?? [];
   const porDia = new Map<string, Tarea[]>();
@@ -202,7 +231,6 @@ export default function Calendario() {
           <div className={`fr-calendario-grid grid grid-cols-7 gap-1 ${modo === "semana" ? "fr-calendario-grid-semana" : ""}`}>
             {(modo === "semana" ? semana : celdas).map((d) => {
               const s = dia(d), lista = porDia.get(s) ?? [], fuera = d.getMonth() !== mes.getMonth();
-              const pend = lista.filter((t) => !t.completada).length;
               return (
                 <button key={s} type="button" onClick={() => { setElegido(s); setNueva(null); }}
                   className={`min-h-[3.2rem] rounded-lg p-1 text-left align-top ${modo === "semana" ? "min-h-[7rem]" : "sm:min-h-[5.2rem]"} ${fuera ? "opacity-45" : ""}`}
@@ -214,7 +242,6 @@ export default function Calendario() {
                     {lista.slice(0, 3).map((t) => <span key={t.id} className={`block truncate rounded px-1 text-[11px] font-semibold text-white ${t.completada ? "line-through opacity-60" : ""}`} style={{ background: color(t.tipo) }}>{t.titulo}</span>)}
                     {lista.length > 3 && <span className="block text-[11px] font-bold text-stone-600">+{lista.length - 3} más</span>}
                   </span>
-                  {pend === 0 && lista.length > 0 && <span className="sr-only">todas hechas</span>}
                 </button>
               );
             })}
@@ -230,7 +257,7 @@ export default function Calendario() {
             {nueva !== null && <TareaForm fechaInicial={nueva} usuarios={usuarios} onGuardado={alGuardar} onCancelar={() => setNueva(null)} />}
             <ul className="space-y-2">
               {delDia.map((t) => <FilaTarea key={t.id} t={t} editable={puedeEditar(t)} usuarios={usuarios} alCambiar={recargar} />)}
-              {!delDia.length && nueva === null && <li className="text-sm text-stone-500">No hay tareas este día.{puedeRegistrar && <> <button type="button" className="font-bold text-green-800 underline" onClick={() => setNueva(elegido)}>Añadir una</button></>}</li>}
+              {!delDia.length && nueva === null && <li className="text-sm text-stone-500">No hay tareas pendientes este día.{puedeRegistrar && <> <button type="button" className="font-bold text-green-800 underline" onClick={() => setNueva(elegido)}>Añadir una</button></>}</li>}
             </ul>
           </div>
 
@@ -250,6 +277,11 @@ export default function Calendario() {
               {!sinFecha.length && <li className="text-sm text-stone-500">Nada pendiente sin fecha.</li>}
             </ul>
           </div>
+          <details className="card space-y-3" onToggle={e => setHistorial(e.currentTarget.open)}>
+            <summary className="cursor-pointer font-extrabold text-brand-700">Tareas ya realizadas</summary>
+            {historial && <Realizadas key={`${finca}:${usuario}:${revision}`} finca={finca} usuario={usuario}
+              usuarios={usuarios} editable={puedeRegistrar} recargar={recargar} />}
+          </details>
         </div>
       </div>
     </div>
