@@ -200,13 +200,13 @@ export default function Calendario() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <span className="fr-etiqueta">Calendario de tareas</span>
-          <div className="mt-2 flex items-center gap-2">
+          {!historial && <div className="mt-2 flex flex-wrap items-center gap-2">
             <button type="button" className="btn-ghost !px-3" onClick={() => cambiarMes(-1)} aria-label="Mes anterior">‹</button>
             <span className="min-w-[11rem] text-center text-lg font-extrabold capitalize" style={{ color: "#0f6b0f" }}>{MESES[mes.getMonth()]} {mes.getFullYear()}</span>
             <button type="button" className="btn-ghost !px-3" onClick={() => cambiarMes(1)} aria-label="Mes siguiente">›</button>
             <button type="button" className="btn-ghost" onClick={irHoy}>Hoy</button>
             <div className="ml-2 flex rounded-lg border border-stone-300 p-0.5 text-xs font-bold"><button type="button" className={`rounded px-2 py-1 ${modo === "mes" ? "bg-green-100 text-green-900" : ""}`} onClick={() => setModo("mes")}>Mes</button><button type="button" className={`rounded px-2 py-1 ${modo === "semana" ? "bg-green-100 text-green-900" : ""}`} onClick={() => setModo("semana")}>Semana</button></div>
-          </div>
+          </div>}
         </div>
         <div className="flex flex-wrap items-end gap-3">
           {verTodos && (
@@ -216,11 +216,21 @@ export default function Calendario() {
             </select>
           )}
           <select className="fr-select" value={finca} onChange={(e) => setFinca(e.target.value)} aria-label="Filtrar por finca"><option value="">Todas las fincas</option>{fincas.map((f) => <option key={f.id} value={f.id}>{f.nombre}</option>)}</select>
-          {puedeRegistrar && <button type="button" className="fr-boton" onClick={() => setNueva(elegido)}>＋ Añadir tarea</button>}
+          {puedeRegistrar && !historial && <button type="button" className="fr-boton" onClick={() => setNueva(elegido)}>＋ Añadir tarea</button>}
         </div>
       </div>
 
       {error && <p role="alert" className="rounded bg-white px-3 py-2 text-sm text-red-600">{error}</p>}
+      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Estado de las tareas">
+        <button type="button" aria-pressed={!historial} className={`fr-pestana ${!historial ? "fr-pestana-activa" : ""}`} onClick={() => setHistorial(false)}>Pendientes</button>
+        <button type="button" aria-pressed={historial} className={`fr-pestana ${historial ? "fr-pestana-activa" : ""}`} onClick={() => setHistorial(true)}>✓ Finalizadas</button>
+      </nav>
+      {historial && <section className="card space-y-3">
+        <h2 className="font-extrabold text-brand-700">Tareas ya realizadas</h2>
+        <Realizadas key={`${finca}:${usuario}:${revision}`} finca={finca} usuario={usuario}
+          usuarios={usuarios} editable={puedeRegistrar} recargar={recargar} />
+      </section>}
+      <div hidden={historial} className="space-y-3">
       <p className="text-sm font-semibold">{cargando && !datos ? "Cargando…" : `${pendientesMes} tarea(s) pendiente(s) este mes`}</p>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -277,12 +287,8 @@ export default function Calendario() {
               {!sinFecha.length && <li className="text-sm text-stone-500">Nada pendiente sin fecha.</li>}
             </ul>
           </div>
-          <details className="card space-y-3" onToggle={e => setHistorial(e.currentTarget.open)}>
-            <summary className="cursor-pointer font-extrabold text-brand-700">Tareas ya realizadas</summary>
-            {historial && <Realizadas key={`${finca}:${usuario}:${revision}`} finca={finca} usuario={usuario}
-              usuarios={usuarios} editable={puedeRegistrar} recargar={recargar} />}
-          </details>
         </div>
+      </div>
       </div>
     </div>
   );

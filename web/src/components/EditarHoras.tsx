@@ -5,6 +5,7 @@ import { fecha, num } from "../lib/format";
 import { db } from "../supabase";
 import { msgError } from "../ui";
 import Caja from "./CajaHoras";
+import { useAuth } from "../auth";
 
 const dec = (s: string) => s.trim() ? Number(s.replace(",", ".")) : 0;
 const campoDe = (p: Parte) => CAMPOS_HORAS.findIndex(c => c.tarea === p.tipo_trabajo && (!c.subtipo || (p.actividad ?? "").startsWith(c.subtipo)));
@@ -13,9 +14,13 @@ type CosechaEdicion = { id: string; cultivo: string; variedad: string | null; kg
 
 /** Corrige la jornada de una persona y finca conservando los identificadores y los datos propios de cada parte. */
 export default function EditarHoras({ lineas, nombre, finca, cerrar, alGuardar, actualizar, eliminar }: {
-  lineas: Parte[]; nombre: string; finca: string; cerrar: () => void; alGuardar: () => void; actualizar: () => void; eliminar: () => void;
+  lineas: Parte[]; nombre: string; finca: string; cerrar: () => void; alGuardar: (destino?: string) => void; actualizar: () => void; eliminar: () => void;
 }) {
   const dialogo = useRef<HTMLDialogElement>(null);
+  const { fincas } = useAuth();
+  const origen = lineas[0].finca_id;
+  const [destino, setDestino] = useState(origen);
+  const trasladar = destino !== origen;
   const [entradas, setEntradas] = useState<Entrada[]>(() => [
     ...lineas.map(p => {
       const campo = campoDe(p), subtipo = CAMPOS_HORAS[campo]?.subtipo;
@@ -57,7 +62,7 @@ export default function EditarHoras({ lineas, nombre, finca, cerrar, alGuardar, 
     const extras = dec(extra);
     if (!Number.isFinite(extras) || extras < 0 || extras > total) return setError("Las extras manuales deben estar entre cero y las horas totales.");
     if (total > MAX_HORAS_DIA && !forzar) return setError(`La jornada supera ${MAX_HORAS_DIA} h. Revisa las horas o marca «Guardar igualmente».`);
-    if (cosechas.some(c => !Number.isFinite(dec(c.kg)) || dec(c.kg) <= 0 || dec(c.kg) > 10_000_000)) return setError("Los kilos cosechados deben ser mayores que cero.");
+    if (!trasladar && cosechas.some(c => !Number.isFinite(dec(c.kg)) || dec(c.kg) <= 0 || dec(c.kg) > 10_000_000)) return setError("Los kilos cosechados deben ser mayores que cero.");
     let resto = extras;
     const filas = entradas.filter(e => e.id || dec(e.horas) > 0).map(e => {
       const c = CAMPOS_HORAS[e.campo];
@@ -72,8 +77,12 @@ export default function EditarHoras({ lineas, nombre, finca, cerrar, alGuardar, 
     }
     setOcupado(true);
     try {
-      const { error } = await db.rpc("editar_jornada_horas", { p_originales: lineas.map(p => ({ id: p.id, updated_at: p.updated_at })), p_lineas: filas, p_forzar: forzar });
+      const datos = { p_originales: lineas.map(p => ({ id: p.id, updated_at: p.updated_at })), p_lineas: filas, p_forzar: forzar };
+      const { error } = trasladar
+        ? await db.rpc("cambiar_finca_jornada", { ...datos, p_origen: origen, p_destino: destino })
+        : await db.rpc("editar_jornada_horas", datos);
       if (error) throw new Error(msgError(error));
+      if (trasladar) return alGuardar(fincas.find(f => f.id === destino)?.nombre);
       for (const c of cosechas) {
         const kg = dec(c.kg);
         const actualizado = await db.from("cosechas").update({ kg }).eq("id", c.id).select("id");
@@ -89,18 +98,28 @@ export default function EditarHoras({ lineas, nombre, finca, cerrar, alGuardar, 
       <div className="flex items-start justify-between gap-3"><div><h2 id="editar-horas-titulo" className="text-lg font-extrabold">Editar horas</h2><p className="font-bold">{nombre}</p><p className="text-sm">{finca} · {fecha(lineas[0].fecha)}</p></div><button type="button" className="btn-ghost" disabled={ocupado} onClick={cerrar}>Cerrar</button></div>
       <p className="text-sm text-stone-600">Corrige las horas de las tareas. Pon 0 para quitar una tarea de esta jornada.</p>
       <fieldset disabled={ocupado} className="space-y-4">
+        <label className="block text-sm font-bold">Finca de la jornada
+          <select className="input mt-1" value={destino} onChange={ev => { setDestino(ev.target.value); setError(""); }}>
+            <option value={origen}>{finca} (actual)</option>
+            {fincas.filter(f => f.id !== origen).map(f => <option key={f.id} value={f.id}>{f.nombre}</option>)}
+          </select>
+        </label>
+        {trasladar && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          Se moverán todas las horas de {nombre} del {fecha(lineas[0].fecha)} de {finca} a {fincas.find(f => f.id === destino)?.nombre}.
+          Los kilos y el tractor se quedan en {finca}. Los cambios sin guardar en kilos no se aplicarán.
+        </p>}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {CAMPOS_HORAS.map((c, i) => <Caja key={c.etiqueta} mayor={c.mayor} tarea={c.etiqueta}>{entradas.filter(e => e.campo === i).map((e, n, todas) => campo(e, c.etiqueta + (todas.length > 1 ? ` · línea ${n + 1}` : "")))}</Caja>)}
         </div>
         {entradas.filter(e => e.campo < 0).map(e => <Caja key={e.id} tarea={e.original?.tipo_trabajo ?? "Tarea anterior"}>{campo(e, e.original?.tipo_trabajo ?? "Tarea anterior")}</Caja>)}
         <Caja tarea="De ellas, extras manuales (h)"><input inputMode="decimal" className="input input-sm sm:max-w-48" placeholder="0" value={extra} onChange={ev => setExtra(ev.target.value)} /><p className="mt-1 text-xs text-stone-600">Incluidas en el total por persona. Se mantiene el mínimo automático al superar 7 h/día.</p></Caja>
-        <section className="rounded-xl border-2 border-green-600 bg-green-50 p-3">
+        {!trasladar && <section className="rounded-xl border-2 border-green-600 bg-green-50 p-3">
           <h3 className="text-sm font-extrabold">Kilos cosechados del día</h3>
           {cargandoCosechas && <p className="mt-1 text-xs text-stone-600">Cargando kilos…</p>}
           {!cargandoCosechas && !cosechas.length && <p className="mt-1 text-xs text-stone-600">No hay kilos de cosecha registrados para esta finca y fecha.</p>}
           {!cargandoCosechas && cosechas.length > 0 && <div className="mt-2 grid gap-2 sm:grid-cols-2">{cosechas.map((c, i) => <Caja key={c.id} tarea={`${c.cultivo}${c.variedad ? ` · ${c.variedad}` : ""}${cosechas.length > 1 ? ` · línea ${i + 1}` : ""}`}><input aria-label={`Kilos cosechados ${c.cultivo}`} inputMode="decimal" className="input input-sm" value={c.kg} onChange={ev => setCosechas(actual => actual.map(x => x.id === c.id ? { ...x, kg: ev.target.value } : x))} /></Caja>)}</div>}
           {!cargandoCosechas && cosechas.length > 0 && <p className="mt-2 text-xs text-stone-600">Se guardan junto con las horas al pulsar «Guardar cambios».</p>}
-        </section>
+        </section>}
         <details><summary className="cursor-pointer text-sm font-bold">Observaciones por tarea</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{entradas.filter(e => e.id || dec(e.horas) > 0).map((e, n) => <Caja key={e.id ?? e.campo} tarea={`${CAMPOS_HORAS[e.campo]?.etiqueta ?? e.original?.tipo_trabajo ?? "Tarea anterior"}${entradas.filter(x => x.campo === e.campo).length > 1 ? ` · línea ${n + 1}` : ""}`}><input aria-label={`Observaciones línea ${n + 1}`} className="input input-sm" maxLength={350} value={e.obs} onChange={ev => cambiar(e, { obs: ev.target.value })} /></Caja>)}</div></details>
         <p className="text-xs text-stone-600">El tractor se sigue corrigiendo en su registro propio.</p>
         {(total > MAX_HORAS_DIA || error.includes("12")) && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={forzar} onChange={ev => setForzar(ev.target.checked)} />Guardar igualmente (más de {MAX_HORAS_DIA} h)</label>}

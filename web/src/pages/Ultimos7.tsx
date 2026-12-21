@@ -129,7 +129,12 @@ export default function Ultimos7() {
 
   return (
     <div>
-      {editando && <EditarHoras lineas={editando.lineas} nombre={editando.nombre} finca={editando.finca} actualizar={recargar} cerrar={() => setEditando(null)} alGuardar={() => { setEditando(null); setAviso("Horas modificadas correctamente."); recargar(); }} eliminar={() => eliminarTodo(editando)} />}
+      {editando && <EditarHoras lineas={editando.lineas} nombre={editando.nombre} finca={editando.finca} actualizar={recargar} cerrar={() => setEditando(null)} alGuardar={(destino) => {
+        if (destino && fincaFiltro) setFincaFiltro(destino);
+        setEditando(null);
+        setAviso(destino ? `Horas trasladadas a ${destino}.` : "Horas modificadas correctamente.");
+        recargar();
+      }} eliminar={() => eliminarTodo(editando)} />}
       {editandoCosechas && <EditarCosechas fechaDia={elegido} fincaId={editandoCosechas.fincaId} finca={editandoCosechas.finca} cerrar={() => setEditandoCosechas(null)} alGuardar={() => { setEditandoCosechas(null); setAviso("Kilos cosechados modificados correctamente."); recargar(); }} />}
       <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
