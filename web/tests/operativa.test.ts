@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { vigentes, filtrarPartes, gasto, resumen, tareaParte, type Apunte } from "../src/lib/resultados";
+import { historico, vigentes, filtrarPartes, gasto, resumen, tareaParte, type Apunte } from "../src/lib/resultados";
 
 test("campaña por cultivo y selección por trabajador, fechas y tarea",()=>{
   const temporadas=[2025,2026,2027].map(y=>({id:String(y),cultivo_campo:"Mango",nombre:"Mango "+y,fecha_inicio:y+"-09-01",fecha_fin:(y+1)+"-08-31"}));
@@ -77,4 +77,15 @@ test("un coste ausente no se convierte en coste cero", () => {
 });
 test("las semanas cruzan meses y años sin desplazarse de día", () => {
   assert.equal(inicioSemana("2027-01-01"), "2026-12-28");assert.equal(fechasSemana("2026-12-28")[6], "2027-01-03");
+});
+
+test("el cierre conserva importes, vacíos y ratios ponderados",()=>{
+  const finca=(ha:number,kg:number,precio:number)=>({etiqueta:"ejemplo",origen:"Excel",finca_id:null,valores:{
+    "Superficie (ha)":ha,"Kg cosechados":kg,"Venta €/kg":precio,"Total gasto":60
+  }});
+  const f=[finca(2,100,2),finca(4,300,1)];
+  assert.equal(historico(f,true).get("Venta €/kg"),1.25);
+  assert.equal(historico(f,true).get("Total gasto"),20);
+  assert.equal(historico(f,false).get("Total gasto"),120);
+  assert.equal(historico(f,false).get("Resultado"),undefined);
 });

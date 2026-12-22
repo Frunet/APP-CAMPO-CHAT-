@@ -3,7 +3,7 @@ import { useAuth } from "../auth";
 import { Field, useCarga } from "../ui";
 import { Link } from "../router";
 import { leerResultados } from "../lib/leer-resultados";
-import { cultivo, grupos, normal, resumen, superficies, vigentes, titulo, filtrarPartes } from "../lib/resultados";
+import { historico,diferencias,cultivo, grupos, normal, resumen, superficies, vigentes, titulo, filtrarPartes } from "../lib/resultados";
 import { leerCampanas } from "../lib/leer-resultados";
 import { iso } from "../lib/format";
 import { db } from "../supabase";
@@ -55,7 +55,13 @@ export default function Resultados() {
     if(error) return setAviso(error.message);
     window.location.assign(data.signedUrl);
   }
-  const opciones = fincas.filter(f=>cultivo(f.nombre)===tipo);
+  const [modoApp,setModoApp]=useState(false);
+  const cierres=datos?.id===id?datos.cierres||[]:[];
+  const excel=!!cierres.length && !modoApp;
+  const clave=(f:typeof cierres[number])=>f.finca_id || "excel-"+f.etiqueta;
+  const opciones=excel?cierres.map(f=>({id:clave(f),nombre:f.etiqueta})):fincas.filter(f=>cultivo(f.nombre)===tipo);
+  const seleccionados=cierres.filter(f=>!finca||clave(f)===finca);
+  const avisos=seleccionados.flatMap(diferencias);
   const visibles = opciones.filter(f=>!finca || f.id===finca);
   const nombres = new Map(visibles.map(f=>[f.id,f.nombre]));
   const movimientos=(datos?.id===id?datos.lista:[]).filter(m=>nombres.has(m.finca));
@@ -68,9 +74,9 @@ export default function Resultados() {
   const ids=lista.filter(m=>marcados.has(m.id)).map(m=>m.id);
   const areas = visibles.map(f=>superficies[normal(f.nombre)]);
   const area = areas.every(Boolean) ? areas.reduce((a,b)=>a+b,0) : undefined;
-  const total = resumen(movimientos,area,ha);
-  const columnas = visibles.map((f,i)=>({titulo:f.nombre,valores:resumen(movimientos.filter(m=>m.finca===f.id),areas[i],ha)}));
-  if (tipo==="Aguacate" && !finca && !opciones.some(f=>normal(f.nombre)==="melilla")) columnas.push({titulo:"Melilla",valores:new Map()});
+  const total = excel?historico(seleccionados,ha):resumen(movimientos,area,ha);
+  const columnas = excel?seleccionados.map(f=>({titulo:f.etiqueta,valores:historico([f],ha)})):visibles.map((f,i)=>({titulo:f.nombre,valores:resumen(movimientos.filter(m=>m.finca===f.id),areas[i],ha)}));
+  if (!excel && tipo==="Aguacate" && !finca && !opciones.some(f=>normal(f.nombre)==="melilla")) columnas.push({titulo:"Melilla",valores:new Map()});
   const sinCoste = movimientos.filter(m=>m.valor==null).length;
   const unidad = ha ? "€/ha" : "€";
   const selector=temporadas.map(c=><option key={c.id} value={c.id}>{titulo(c,hoy)}</option>);
@@ -82,14 +88,18 @@ export default function Resultados() {
     </header>
     <section className="card space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Campaña"><select className="input" value={id} onChange={e=>{limpiar();setSeleccion(e.target.value);setPersona('');setTarea('');}}>{selector}</select></Field>
-        <Field label="Cultivo"><select className="input" value={tipo} onChange={e=>{limpiar();setSeleccion("");setPersona("");setTarea("");setTipo(e.target.value); setFinca("");}}>
+        <Field label="Campaña"><select className="input" value={id} onChange={e=>{limpiar();setModoApp(false);setFinca("");setSeleccion(e.target.value);setPersona('');setTarea('');}}>{selector}</select></Field>
+        <Field label="Cultivo"><select className="input" value={tipo} onChange={e=>{limpiar();setModoApp(false);setSeleccion("");setPersona("");setTarea("");setTipo(e.target.value); setFinca("");}}>
           <option>Aguacate</option><option>Mango</option><option>Otras</option></select></Field>
         <Field label="Finca"><select className="input" value={finca} onChange={e=>{limpiar();setPersona("");setTarea("");setFinca(e.target.value);}}>
           <option value="">Todas las fincas</option>{opciones.map(f=><option key={f.id} value={f.id}>{f.nombre}</option>)}</select></Field>
         <Field label="Vista"><select className="input" value={+ha} onChange={e=>setHa(e.target.value==="1")}>
           <option value="0">Importes totales</option><option value="1">Por hectárea</option></select></Field>
       </div>
+      {!!cierres.length && <div className="flex flex-wrap gap-2">
+        <button className={excel?"btn":"btn-ghost"} onClick={()=>{limpiar();setFinca("");setModoApp(false);}}>Cierre Excel</button>
+        <button className={!excel?"btn":"btn-ghost"} onClick={()=>{limpiar();setFinca("");setModoApp(true);}}>Apuntes de la app</button>
+      </div>}
     </section>
     {(cargando||calendario.cargando) && <p role="status">Consultando datos…</p>}
     {(error||calendario.error) && <p className="card" role="alert">{error||calendario.error} <button className="underline" onClick={()=>{recargar();calendario.recargar();}}>Reintentar</button></p>}
@@ -101,10 +111,13 @@ export default function Resultados() {
         </div>)}</div>
       <section className="card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{camp.nombre}</h2>
-          <button className="cursor-pointer text-sm font-bold text-brand-700 underline" onClick={()=>document.getElementById("reparto")?.scrollIntoView()}>Asignar facturas y mano de obra ↓</button></div>
-        <p className="text-sm">Cálculo provisional con los apuntes disponibles. Las celdas vacías indican falta de datos. {ha && "Importes en €/ha y producción en kg/ha."}
-          {tipo==="Aguacate" && !finca && " Melilla queda sin datos si no figura en tus fincas."}</p>
-        {!!sinCoste && <p className="text-sm text-amber-800">{sinCoste} apuntes sin valorar. Los totales afectados quedan vacíos.
+          {!excel && <button className="cursor-pointer text-sm font-bold text-brand-700 underline" onClick={()=>document.getElementById("reparto")?.scrollIntoView()}>Asignar facturas y mano de obra ↓</button>}</div>
+        {excel?<div className="space-y-2 text-sm"><p><b>Cierre histórico</b> · {cierres[0].origen}</p>
+          <p>Los apuntes de la app se consultan aparte. Las celdas vacías indican datos no disponibles. {ha && "Importes en €/ha y producción en kg/ha."}</p>
+          {!!avisos.length && <p className="rounded-lg bg-amber-50 p-2 text-amber-900">El desglose no coincide con los subtotales en {avisos.join(", ")}. Se mantienen los subtotales del Excel. El detalle de tareas se interpreta por hectárea.</p>}
+        </div>:<p className="text-sm">Cálculo provisional con los apuntes disponibles. Las celdas vacías indican falta de datos. {ha && "Importes en €/ha y producción en kg/ha."}
+          {tipo==="Aguacate" && !finca && " Melilla queda sin datos si no figura en tus fincas."}</p>}
+        {!excel && !!sinCoste && <p className="text-sm text-amber-800">{sinCoste} apuntes sin valorar. Los totales afectados quedan vacíos.
           {" "}Gasto conocido en euros (parcial) {mostrar(resumen(movimientos.filter(m=>m.valor!=null)).get("Total gasto"))}</p>}
         <div className="max-h-[62vh] overflow-auto">
           <table className="w-full text-right text-sm tabular-nums">
@@ -122,7 +135,7 @@ export default function Resultados() {
           </table>
         </div>
       </section>
-      <section id="reparto" className="card scroll-mt-40 space-y-3">
+      {!excel && <section id="reparto" className="card scroll-mt-40 space-y-3">
         <h2 className="font-bold">Asignación de campaña · {lista.length} apuntes</h2>
         <div className="grid gap-2 sm:grid-cols-2" onChange={limpiar}>
           <Field label="Tipo de apunte"><select className="input" value={filtro} onChange={e=>{setFiltro(e.target.value);setTexto("");}}>
@@ -154,7 +167,7 @@ export default function Resultados() {
         </div>)}
         {!lista.length && <p>Sin apuntes para esta selección.</p>}
         {lista.length>limite && <button className="btn-ghost" onClick={()=>setLimite(limite+30)}>Ver más</button>}
-      </section>
+      </section>}
     </>}
   </div>;
 }

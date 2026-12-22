@@ -1,5 +1,5 @@
 import { db } from "../supabase";
-import { gasto, tareaParte, type Apunte, type Campana } from "./resultados";
+import { gasto, tareaParte, type Apunte, type Campana, type Cierre } from "./resultados";
 
 export async function leerCampanas():Promise<Campana[]> {
   const {data,error}=await db.from("campanas").select("id,nombre,cultivo_campo,fecha_inicio,fecha_fin")
@@ -9,7 +9,11 @@ export async function leerCampanas():Promise<Campana[]> {
 }
 export async function leerResultados(id:string) {
   const lista:Apunte[]=[];
-  if(!id) return {id,lista};
+  let cierres:Cierre[]=[];
+  if(!id) return {id,lista,cierres};
+  const cierre=await db.from("cierres_campo").select("finca_id,etiqueta,origen,valores").eq("campana_id",id).order("etiqueta");
+  if(cierre.error) throw new Error(cierre.error.message);
+  cierres=cierre.data||[];
   for(let i=0;;i+=1000) {
     const {data,error}=await db.from("resultados_campo").select("*").eq("campana_id",id)
       .order("fecha",{ascending:false}).order("id").order("origen").range(i,i+999);
@@ -24,6 +28,6 @@ export async function leerResultados(id:string) {
         campo:parte?tareaParte(r.tarea):["Factura","Movimiento"].includes(r.origen)?gasto(r.tarea || "",r.subtarea || ""):r.tarea
       });
     }
-    if(!data || data.length<1000) return {id,lista};
+    if(!data || data.length<1000) return {id,lista,cierres};
   }
 }

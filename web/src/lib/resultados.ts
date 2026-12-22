@@ -93,3 +93,26 @@ export function resumen(movs:Apunte[],ha?:number, porHa=false) {
   }
   return valores;
 }
+
+export type Cierre={finca_id:string|null;etiqueta:string;origen:string;valores:Record<string,number>};
+export function historico(filas:Cierre[],porHa:boolean) {
+  const salida=new Map<string,number>();
+  if(!filas.length) return salida;
+  const area=filas.reduce((s,f)=>s+f.valores["Superficie (ha)"],0);
+  for(const k of Object.keys(filas[0].valores)){
+    if(!filas.every(f=>Number.isFinite(f.valores[k]))) continue;
+    const kg=k.endsWith("€/kg");
+    const divisor=kg?filas.reduce((s,f)=>s+f.valores["Kg cosechados"],0):porHa && k!=="Superficie (ha)"?area:1;
+    const n=filas.reduce((s,f)=>s+f.valores[k]*(kg?f.valores["Kg cosechados"]:1),0);
+    if(divisor>0) salida.set(k,n/divisor);
+  }
+  return salida;
+}
+export function diferencias(f:Cierre){
+  return Object.entries(grupos).flatMap(([k,hijos])=>{
+    const detalle=hijos.filter(h=>f.valores[h]!=null);
+    if(!detalle.length || f.valores[k]==null) return [];
+    const dif=f.valores[k]-detalle.reduce((s,h)=>s+f.valores[h],0);
+    return Math.abs(dif)>.01?[f.etiqueta+" · "+k]:[];
+  });
+}
