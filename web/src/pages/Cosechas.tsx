@@ -1,10 +1,11 @@
+import { leerCajas, resumenCajas } from "../lib/cajas";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth";
 import { db } from "../supabase";
 import { Field, msgError, useCarga } from "../ui";
 import { iso, fecha, num } from "../lib/format";
 
-type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string; cultivo: string; variedad: string | null; kg: number; observaciones: string | null };
+type FilaCosecha = { id: string; fecha: string; finca_id: string; finca: string; cultivo: string; variedad: string | null; kg: number; cajas: number | null; observaciones: string | null };
 type OpcionCultivo = { id: string; cultivo: string; variedad: string | null };
 type FilaDetalle = { id: string; fecha: string; finca: string; cultivo: string; variedad: string | null; kg: number; destrio_kg: number; calibres: Record<string, number>; albaran: string | null };
 type LineaExcel = { fecha: string; kg: number; destrio_kg: number; calibres: Record<string, number>; albaran: string | null; variedad: string | null };
@@ -26,9 +27,9 @@ export default function Cosechas() {
   const hoy = iso(new Date());
   const inicio30Dias = iso(new Date(Date.now() - 30 * 86400000));
   const [desde, setDesde] = useState(inicio30Dias), [hasta, setHasta] = useState(hoy), [finca, setFinca] = useState(""), [cultivo, setCultivo] = useState("");
-  const [editando, setEditando] = useState<string | null>(null), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
+  const [editando, setEditando] = useState<string | null>(null), [cajasEditadas, setCajasEditadas] = useState(""), [kgEditado, setKgEditado] = useState(""), [obsEditada, setObsEditada] = useState(""), [mensaje, setMensaje] = useState(""), [errorGuardar, setErrorGuardar] = useState("");
   const [editandoDetalle, setEditandoDetalle] = useState<string | null>(null), [kgDetalleEditado, setKgDetalleEditado] = useState(""), [destrioDetalleEditado, setDestrioDetalleEditado] = useState(""), [albaranDetalleEditado, setAlbaranDetalleEditado] = useState("");
-  const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", observaciones: "" });
+  const [nueva, setNueva] = useState({ fecha: hoy, finca_id: fincas[0]?.id ?? "", cultivo: "", variedad: "", kg: "", cajas: "", observaciones: "" });
   const [catalogo, setCatalogo] = useState<OpcionCultivo[]>([]);
   const [excel, setExcel] = useState<LineaExcel[]>([]), [excelNombre, setExcelNombre] = useState(""), [excelError, setExcelError] = useState(""), [subiendoExcel, setSubiendoExcel] = useState(false);
   useEffect(() => {
@@ -40,11 +41,11 @@ export default function Cosechas() {
   }, []);
   const { datos, error, cargando, recargar } = useCarga(async () => {
     if (!desde || !hasta || hasta < desde) throw new Error("Revisa el periodo.");
-    let q = db.from("cosechas").select("id,fecha,finca_id,cultivo,variedad,kg,observaciones,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("cultivo");
+    let q = db.from("cosechas").select("id,fecha,finca_id,cultivo,variedad,kg,cajas,observaciones,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("cultivo");
     if (finca) q = q.eq("finca_id", finca);
     const r = await q;
     if (r.error) throw new Error(r.error.message);
-    return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca_id: x.finca_id, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), observaciones: x.observaciones })) as FilaCosecha[];
+    return (r.data ?? []).map((x: any) => ({ id: x.id, fecha: x.fecha, finca_id: x.finca_id, finca: x.fincas?.nombre ?? "", cultivo: x.cultivo, variedad: x.variedad, kg: Number(x.kg), cajas: x.cajas, observaciones: x.observaciones })) as FilaCosecha[];
   }, [desde, hasta, finca]);
   const { datos: detalles, error: errorDetalles, cargando: cargandoDetalles, recargar: recargarDetalles } = useCarga(async () => {
     let q = db.from("cosechas_detalle").select("id,fecha,cultivo,variedad,kg,destrio_kg,calibres,albaran,fincas(nombre)").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("albaran");
@@ -65,11 +66,14 @@ export default function Cosechas() {
 
   async function guardar(f: FilaCosecha) {
     const kg = decimal(kgEditado);
+    let cajas: number | null;
+    try { cajas = leerCajas(cajasEditadas); }
+    catch (e) { setErrorGuardar((e as Error).message); return; }
     if (!Number.isFinite(kg) || kg <= 0 || kg > 10_000_000) { setErrorGuardar("Los kilos deben ser mayores que cero."); return; }
     setErrorGuardar(""); setMensaje(""); setEditando(f.id);
-    const r = await db.from("cosechas").update({ kg, observaciones: obsEditada.trim() || null }).eq("id", f.id).select("id");
+    const r = await db.from("cosechas").update({ kg, cajas, observaciones: obsEditada.trim() || null }).eq("id", f.id).select("id");
     if (r.error || !r.data?.length) setErrorGuardar(r.error ? msgError(r.error) : "No se pudo actualizar la cosecha.");
-    else { setMensaje("Kilos actualizados."); setEditando(null); recargar(); }
+    else { setMensaje("Kilos y cajas actualizados."); setEditando(null); recargar(); }
     setEditando(null);
   }
 
@@ -102,10 +106,13 @@ export default function Cosechas() {
   async function crear(ev: React.FormEvent) {
     ev.preventDefault(); setErrorGuardar(""); setMensaje("");
     const kg = decimal(nueva.kg);
+    let cajas: number | null;
+    try { cajas = leerCajas(nueva.cajas); }
+    catch (e) { setErrorGuardar((e as Error).message); return; }
     if (!nueva.fecha || !nueva.finca_id || !nueva.cultivo.trim() || !Number.isFinite(kg) || kg <= 0 || kg > 10_000_000) { setErrorGuardar("Completa finca, cultivo y unos kilos válidos."); return; }
-    const r = await db.from("cosechas").insert({ fecha: nueva.fecha, finca_id: nueva.finca_id, cultivo: nueva.cultivo.trim(), variedad: nueva.variedad.trim() || null, kg, observaciones: nueva.observaciones.trim() || null, origen: "manual" }).select("id");
+    const r = await db.from("cosechas").insert({ fecha: nueva.fecha, finca_id: nueva.finca_id, cultivo: nueva.cultivo.trim(), variedad: nueva.variedad.trim() || null, kg, cajas, observaciones: nueva.observaciones.trim() || null, origen: "manual" }).select("id");
     if (r.error) setErrorGuardar(msgError(r.error));
-    else { setMensaje("Cosecha añadida."); setNueva((x) => ({ ...x, cultivo: "", variedad: "", kg: "", observaciones: "" })); recargar(); }
+    else { setMensaje("Cosecha añadida."); setNueva((x) => ({ ...x, cultivo: "", variedad: "", kg: "", cajas: "", observaciones: "" })); recargar(); }
   }
 
   async function leerExcel(file: File | undefined) {
@@ -153,7 +160,7 @@ export default function Cosechas() {
   if (authCargando) return null;
   return <div className="mx-auto max-w-6xl space-y-4">
     <h1 className="text-xl font-semibold">Cosechas</h1>
-    <p className="text-sm text-stone-500">Tabla independiente de kilos cosechados por fecha, finca, cultivo y variedad.</p>
+    <p className="text-sm text-stone-500">Tabla independiente de kilos y cajas por fecha, finca, cultivo y variedad.</p>
     <div className="card grid gap-3 sm:grid-cols-4">
       <Field label="Desde"><input type="date" className="input" value={desde} onChange={(e) => setDesde(e.target.value)} /></Field>
       <Field label="Hasta"><input type="date" className="input" value={hasta} onChange={(e) => setHasta(e.target.value)} /></Field>
@@ -168,6 +175,7 @@ export default function Cosechas() {
         <Field label="Producto *"><select required className="input" value={nueva.cultivo} onChange={(e) => setNueva((x) => ({ ...x, cultivo: e.target.value, variedad: "" }))}><option value="">Elige…</option>{productos.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Variedad"><select className="input" value={nueva.variedad} onChange={(e) => setNueva((x) => ({ ...x, variedad: e.target.value }))}><option value="">Sin variedad</option>{variedades.map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Kg *"><input inputMode="decimal" className="input" value={nueva.kg} onChange={(e) => setNueva((x) => ({ ...x, kg: e.target.value }))} placeholder="0" /></Field>
+        <Field label="Cajas"><input inputMode="numeric" pattern="[0-9]*" className="input" placeholder="Opcional" value={nueva.cajas} onChange={e => setNueva(x => ({ ...x, cajas: e.target.value }))} /></Field>
         <Field label="Observaciones"><input className="input" value={nueva.observaciones} onChange={(e) => setNueva((x) => ({ ...x, observaciones: e.target.value }))} placeholder="Sector 10…" /></Field>
         <div className="col-span-full"><button className="btn">Guardar cosecha</button></div>
       </form>
@@ -184,12 +192,12 @@ export default function Cosechas() {
     {mensaje && <p role="status" className="card text-green-800">{mensaje}</p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div className="card"><div className="text-xs font-medium text-stone-500">Registros</div><div className="text-2xl font-black text-brand-900">{cargando ? "…" : filas.length}</div></div>
-      <div className="card"><div className="text-xs font-medium text-stone-500">Kg cosechados</div><div className="text-2xl font-black text-brand-900">{num(total, 2)} <span className="text-sm font-bold">kg</span></div></div>
+      <div className="card"><div className="text-xs font-medium text-stone-500">Kg cosechados</div><div className="text-2xl font-black text-brand-900">{num(total, 2)} <span className="text-sm font-bold">kg</span></div><p className="text-sm font-bold">{cargando ? "…" : resumenCajas(filas)}</p></div>
       <div className="card col-span-2 sm:col-span-1"><div className="text-xs font-medium text-stone-500">Destrío sobre el total</div><div className="text-3xl font-black text-red-700">{num(porcentajeDestrio, 2)}<span className="text-lg">%</span></div><div className="text-xs text-stone-500">{num(totalDestrio, 2)} kg de {num(totalDetalle, 2)} kg detallados</div></div>
     </div>
     <div className="card overflow-x-auto p-0">
-      <table className="w-full min-w-[42rem]"><thead><tr>{["Fecha", "Finca", "Cultivo", "Variedad", "Kg", "Observaciones", "Acción"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
-        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <><button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button> · <button type="button" className="text-red-700 underline" onClick={() => eliminar(f)}>Eliminar</button></>)}</td></tr>)}</tbody>
+      <table className="w-full min-w-[42rem]"><thead><tr>{["Fecha", "Finca", "Cultivo", "Variedad", "Kg", "Cajas", "Observaciones", "Acción"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+        <tbody>{filas.map((f) => <tr key={f.id}><td className="td">{fecha(f.fecha)}</td><td className="td">{f.finca}</td><td className="td">{f.cultivo}</td><td className="td">{f.variedad ?? "—"}</td><td className="td text-right">{editando === f.id ? <input autoFocus inputMode="decimal" className="input input-sm !w-28 text-right" value={kgEditado} onChange={(e) => setKgEditado(e.target.value)} /> : num(f.kg, 2)}</td><td className="td">{editando === f.id ? <input aria-label="Cajas" inputMode="numeric" className="input input-sm !w-24" value={cajasEditadas} onChange={e => setCajasEditadas(e.target.value)} /> : f.cajas ?? "—"}</td><td className="td">{editando === f.id ? <input className="input input-sm min-w-48" value={obsEditada} onChange={(e) => setObsEditada(e.target.value)} /> : f.observaciones ?? ""}</td><td className="td whitespace-nowrap">{puedeGestionarCosechas && (editando === f.id ? <><button type="button" className="text-green-800 underline" onClick={() => guardar(f)}>Guardar</button> · <button type="button" className="underline" onClick={() => setEditando(null)}>Cancelar</button></> : <><button type="button" className="text-green-800 underline" onClick={() => { setEditando(f.id); setKgEditado(String(f.kg)); setCajasEditadas(String(f.cajas ?? '')); setObsEditada(f.observaciones ?? ""); setErrorGuardar(""); }}>Editar</button> · <button type="button" className="text-red-700 underline" onClick={() => eliminar(f)}>Eliminar</button></>)}</td></tr>)}</tbody>
       </table>
       {!filas.length && !cargando && <p className="p-4 text-sm text-stone-500">No hay cosechas para estos filtros.</p>}
     </div>

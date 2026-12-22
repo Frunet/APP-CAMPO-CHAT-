@@ -33,6 +33,7 @@ function FormHoras({ trabajadores, variedades, alGuardar }: { trabajadores: Trab
   const [extra, setExtra] = useState("");
 
   const [tractor, setTractor] = useState("");
+  const [cajas, setCajas] = useState("");
   const [kg, setKg] = useState("");
   const [variedad, setVariedad] = useState("");
   const [actividad, setActividad] = useState("");
@@ -83,9 +84,9 @@ function FormHoras({ trabajadores, variedades, alGuardar }: { trabajadores: Trab
     ev.preventDefault();
     setOcupado(true); setMsg(null);
     try {
-      const ok = await registrarHoras({ finca_id: fincaEf, fecha: fechaD, trabajadores: sel, horas, observaciones, extra, tractor, kg, variedad, actividad, forzar });
+      const ok = await registrarHoras({ finca_id: fincaEf, fecha: fechaD, trabajadores: sel, horas, observaciones, extra, tractor, kg, cajas, variedad, actividad, forzar });
       setMsg({ ok });
-      setSel([]); setHoras(vacias()); setObservaciones(CAMPOS_HORAS.map(() => "")); setExtra(""); setTractor(""); setKg(""); setVariedad(""); setActividad(""); setForzar(false);
+      setSel([]); setHoras(vacias()); setObservaciones(CAMPOS_HORAS.map(() => "")); setExtra(""); setTractor(""); setKg(""); setCajas(""); setVariedad(""); setActividad(""); setForzar(false);
       alGuardar();
     } catch (e) { setMsg({ error: (e as Error).message }); }
     setOcupado(false);
@@ -106,7 +107,7 @@ function FormHoras({ trabajadores, variedades, alGuardar }: { trabajadores: Trab
               <input inputMode="decimal" className={`input input-sm ${horas[i] ? "fr-lleno" : ""}`} placeholder="0" value={horas[i]} onChange={(e) => {
                 const valor = e.target.value;
                 setHoras((h) => h.map((x, j) => (j === i ? valor : x)));
-                if (i === iCosecha && dec(valor) <= 0) { setKg(""); setVariedad(""); }
+                if (i === iCosecha && dec(valor) <= 0) { setKg(""); setCajas(""); setVariedad(""); }
               }} />
             </Caja>
           ))}
@@ -115,8 +116,9 @@ function FormHoras({ trabajadores, variedades, alGuardar }: { trabajadores: Trab
         {horas.some((h) => dec(h) > 0) && <details className="rounded-lg border border-stone-200 bg-stone-50 p-2"><summary className="cursor-pointer text-sm font-bold">Observaciones por tarea</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{CAMPOS_HORAS.map((c, i) => dec(horas[i]) > 0 ? <Caja key={c.etiqueta} tarea={`${c.tarea}${c.subtipo ? ` · ${c.subtipo}` : ""}`}><input className="input input-sm" maxLength={350} placeholder="Observación de esta tarea…" value={observaciones[i]} onChange={(e) => setObservaciones((actual) => actual.map((x, j) => j === i ? e.target.value : x))} /></Caja> : null)}</div><p className="mt-2 text-xs text-stone-600">Cada observación se guarda solo con la tarea que tenga horas. La observación general se usa como respaldo si una tarea queda vacía.</p></details>}
 
         {cosechaActiva && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Caja tarea="Kg cosechados *"><input inputMode="decimal" className="input input-sm" required value={kg} onChange={(e) => setKg(e.target.value)} /></Caja>
+            <Caja tarea="Cajas cosechadas"><input inputMode="numeric" pattern="[0-9]*" className="input input-sm" placeholder="Opcional" value={cajas} onChange={e => setCajas(e.target.value)} /></Caja>
             <Caja tarea="Variedad *"><select className="input input-sm" required value={variedad} onChange={(e) => setVariedad(e.target.value)}><option value="">Elige…</option>{variedades.map((v) => <option key={v.id} value={v.id}>{v.cultivo}{v.variedad ? ` · ${v.variedad}` : ""}</option>)}</select></Caja>
           </div>
         )}

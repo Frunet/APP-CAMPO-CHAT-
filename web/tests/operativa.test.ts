@@ -1,5 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { leerCajas, resumenCajas } from "../src/lib/cajas";
+import { cambiosCantidad, paraEditar } from "../src/components/CantidadCosecha";
+
+test("las cajas son opcionales, enteras y no negativas", () => {
+  assert.equal(leerCajas(""), null);
+  assert.equal(leerCajas("0"), 0);
+  assert.equal(leerCajas(" 23 "), 23);
+  for (const v of ["-1", "2,5", "1.5", "1e2", "2147483648"]) assert.throws(() => leerCajas(v));
+});
+test("editar kilos conserva las cajas y viceversa", () => {
+  const c = paraEditar({ id: "1", kg: 55, cajas: 5, cultivo: "Mango", variedad: null });
+  assert.deepEqual(cambiosCantidad(c), {});
+  assert.deepEqual(cambiosCantidad({ ...c, kg: "55,5" }), { kg: 55.5 });
+  assert.deepEqual(cambiosCantidad({ ...c, cajas: "6" }), { cajas: 6 });
+  assert.deepEqual(cambiosCantidad({ ...c, cajas: "" }), { cajas: null });
+});
+test("los informes distinguen cero, registros históricos y sumas parciales", () => {
+  assert.equal(resumenCajas([{ cajas: null }]), "Sin datos de cajas");
+  assert.equal(resumenCajas([{ cajas: 0 }]), "0 cajas");
+  assert.equal(resumenCajas([{ cajas: 2 }, { cajas: 4 }, { cajas: null }]), "6 cajas (parcial)");
+});
 import { leerFilasHoras, fechaExcel, horasExcel, nombreComparable } from "../src/lib/importacion-horas";
 import { fechasSemana, inicioSemana, costesPorTarea, avisosHoras, type ParteOperativo } from "../src/lib/operativa";
 const cab = ["FECHA", "NOMBRE", "Horas Diarias", "Finca/Invernadero", "Instalación", "Suelos", "Liado/ Guía de planta", "Otros cuidados planta", "Riego", "Cosecha", "Otros", "Tareas", "TOTAL"];

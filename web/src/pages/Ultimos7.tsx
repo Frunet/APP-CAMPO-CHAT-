@@ -135,7 +135,7 @@ export default function Ultimos7() {
         setAviso(destino ? `Horas trasladadas a ${destino}.` : "Horas modificadas correctamente.");
         recargar();
       }} eliminar={() => eliminarTodo(editando)} />}
-      {editandoCosechas && <EditarCosechas fechaDia={elegido} fincaId={editandoCosechas.fincaId} finca={editandoCosechas.finca} cerrar={() => setEditandoCosechas(null)} alGuardar={() => { setEditandoCosechas(null); setAviso("Kilos cosechados modificados correctamente."); recargar(); }} />}
+      {editandoCosechas && <EditarCosechas fechaDia={elegido} fincaId={editandoCosechas.fincaId} finca={editandoCosechas.finca} cerrar={() => setEditandoCosechas(null)} alGuardar={() => { setEditandoCosechas(null); setAviso("Kilos y cajas modificados correctamente."); recargar(); }} />}
       <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -176,7 +176,7 @@ export default function Ultimos7() {
             <span>Visible: {num(listaFiltrada.reduce((a, f) => a + f.total, 0), 2)} h · {listaFiltrada.length} trabajador(es)</span>
             {(fincaFiltro || trabajadorFiltro || tareaFiltro) && <button type="button" className="text-green-800 underline" onClick={() => { setFincaFiltro(""); setTrabajadorFiltro(""); setTareaFiltro(""); }}>Limpiar filtros</button>}
           </div>
-          <div className="flex flex-wrap gap-2 text-xs font-semibold text-stone-700">{[...new Set(listaFiltrada.map((f) => f.finca))].map((nombreFinca) => { const filasFinca = listaFiltrada.filter((f) => f.finca === nombreFinca); const primera = filasFinca[0]; const horasFinca = filasFinca.reduce((s, f) => s + f.total, 0); return <span key={nombreFinca} className="inline-flex items-center gap-2 rounded-full bg-green-100 px-3 py-1">{nombreFinca}: {num(horasFinca, 2)} h <button type="button" className="font-extrabold text-green-800 underline" onClick={() => setEditandoCosechas({ fincaId: primera.fincaId, finca: nombreFinca })}>Editar kg</button></span>; })}</div>
+          <div className="flex flex-wrap gap-2 text-xs font-semibold text-stone-700">{[...new Set(listaFiltrada.map((f) => f.finca))].map((nombreFinca) => { const filasFinca = listaFiltrada.filter((f) => f.finca === nombreFinca); const primera = filasFinca[0]; const horasFinca = filasFinca.reduce((s, f) => s + f.total, 0); return <span key={nombreFinca} className="inline-flex items-center gap-2 rounded-full bg-green-100 px-3 py-1">{nombreFinca}: {num(horasFinca, 2)} h <button type="button" className="font-extrabold text-green-800 underline" onClick={() => setEditandoCosechas({ fincaId: primera.fincaId, finca: nombreFinca })}>Editar kg y cajas</button></span>; })}</div>
           <div className="hidden overflow-x-auto sm:block">
             <table className="fr-tabla w-full">
               <thead>

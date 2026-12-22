@@ -1,3 +1,4 @@
+import { leerCajas } from "./cajas";
 import { db } from "../supabase";
 import { CAMPOS_HORAS, MAX_HORAS_DIA } from "./horas";
 import { numero } from "./format";
@@ -5,7 +6,7 @@ import { msgError } from "../ui";
 import { activoEnFinca } from "./personal-fincas";
 
 export type EntradaHoras = {
-  finca_id: string; fecha: string; trabajadores: string[]; horas: string[]; extra: string; tractor: string; kg: string; variedad: string; actividad: string; observaciones?: string[]; forzar: boolean;
+  finca_id: string; fecha: string; trabajadores: string[]; horas: string[]; extra: string; tractor: string; kg: string; cajas?: string; variedad: string; actividad: string; observaciones?: string[]; forzar: boolean;
 };
 const dec = (v: string) => { const t = v.trim(); if (!t) return null; const x = Number(t.replace(",", ".")); return Number.isFinite(x) ? x : NaN; };
 const es = (n: number) => n.toLocaleString("es-ES");
@@ -27,6 +28,8 @@ export async function registrarHoras(e: EntradaHoras): Promise<string> {
   const iCosecha = CAMPOS_HORAS.findIndex((c) => c.cosecha);
   const horasCosecha = iCosecha >= 0 ? e.horas[iCosecha] ?? "" : "";
   const cosechaActiva = (dec(horasCosecha) ?? 0) > 0;
+  const cajas = leerCajas(e.cajas ?? "");
+  if (!cosechaActiva && cajas != null) falla("Las cajas solo se pueden introducir en Cosecha");
   if (!cosechaActiva && (e.kg ?? "").trim()) falla("Los kg solo se pueden introducir en la tarea Cosecha");
   CAMPOS_HORAS.forEach((c, i) => {
     const h = dec(e.horas[i] ?? "");
@@ -89,11 +92,15 @@ export async function registrarHoras(e: EntradaHoras): Promise<string> {
   // Cosecha: los kg son de la tarea (no de cada persona), así que se anota una sola cosecha por línea, salvo que ya exista igual
   let cosechas = 0;
   for (const l of lineas.filter((x) => x.kg)) {
-    let q = db.from("cosechas").select("id").eq("fecha", e.fecha).eq("finca_id", e.finca_id).eq("cultivo", l.cultivo!).eq("kg", l.kg!);
+    let q = db.from("cosechas").select("id,cajas").eq("fecha", e.fecha).eq("finca_id", e.finca_id).eq("cultivo", l.cultivo!).eq("kg", l.kg!);
     q = l.variedad ? q.eq("variedad", l.variedad) : q.is("variedad", null);
-    const { data: ex } = await q.limit(1);
-    if (ex?.length) continue;
-    const { error } = await db.from("cosechas").insert({ fecha: e.fecha, finca_id: e.finca_id, cultivo: l.cultivo, variedad: l.variedad, kg: l.kg, origen: "manual" });
+    const { data: ex, error: consulta } = await q.limit(1);
+    if (consulta) { fallos.push(msgError(consulta)); continue; }
+    if (ex?.length) {
+      if (cajas != null && ex[0].cajas !== cajas) fallos.push("Ya existe una cosecha con esos kg. Revisa las cajas en Últimos 7 días.");
+      continue;
+    }
+    const { error } = await db.from("cosechas").insert({ fecha: e.fecha, finca_id: e.finca_id, cultivo: l.cultivo, variedad: l.variedad, kg: l.kg, cajas, origen: "manual" });
     if (!error) cosechas++; else if (fallos.length < 2) fallos.push(`cosecha: ${msgError(error)}`);
   }
   if (lineas.length && !hechos && !duplicados) falla(fallos[0] ?? "No se pudo guardar.");
