@@ -16,6 +16,8 @@ import MiPersonal from "./pages/MiPersonal";
 import ConexionChatGPT, { idAutorizacion } from "./pages/ConexionChatGPT";
 import Cosechas from "./pages/Cosechas";
 import Informes from "./pages/Informes";
+import Facturas from "./pages/Facturas";
+import Resultados from "./pages/Resultados";
 
 type OpcionMenu = { to: string; texto: string; solo?: "gestion" | "admin" | "hist" | "registro" };
 
@@ -38,6 +40,8 @@ const MENU_GRUPOS: { texto: string; opciones: OpcionMenu[] }[] = [
   {
     texto: "Gestión",
     opciones: [
+      { to: "/resultados", texto: "Resultados por campaña", solo: "gestion" },
+      { to: "/facturas", texto: "📷 Facturas", solo: "registro" },
       { to: "/nominas", texto: "🧾 Nóminas", solo: "gestion" },
       { to: "/costes", texto: "Costes", solo: "gestion" },
       { to: "/personal", texto: "Mi personal", solo: "registro" },
@@ -72,7 +76,7 @@ function Shell() {
   const opcionesPrincipales = MENU_PRINCIPAL.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : puedeVer(m));
   const gruposVisibles = (perfil.rol === "produccion" ? [] : MENU_GRUPOS).map((grupo) => ({ ...grupo, opciones: grupo.opciones.filter(puedeVer) })).filter((grupo) => grupo.opciones.length > 0);
 
-  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : ruta === "/informes" ? Informes : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
+  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : puedeGestionar && ruta === "/resultados" ? Resultados : ruta === "/facturas" ? Facturas : ruta === "/informes" ? Informes : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
   return (
     <div className="fr-fondo min-h-screen" style={fondo}>
       <header ref={medirCabecera} className="fr-cabecera sticky top-0 z-10">
@@ -85,7 +89,7 @@ function Shell() {
             {gruposVisibles.map((grupo) => {
               const grupoActivo = grupo.opciones.some((m) => ruta === m.to || (m.to === "/ayer" && (ruta === "/" || ruta === "/hoy")));
               return (
-                <details key={grupo.texto} className="fr-menu-grupo" open={grupoActivo}>
+                <details key={grupo.texto} className="fr-menu-grupo" onClick={e => { if ((e.target as HTMLElement).closest("a")) e.currentTarget.open = false; }}>
                   <summary className={`fr-pestana fr-menu-resumen ${grupoActivo ? "fr-pestana-activa" : ""}`}>{grupo.texto}<span aria-hidden="true">⌄</span></summary>
                   <div className="fr-menu-desplegable">
                     {grupo.opciones.map((m) => (

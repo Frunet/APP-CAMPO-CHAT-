@@ -1,5 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { vigentes, filtrarPartes, gasto, resumen, tareaParte, type Apunte } from "../src/lib/resultados";
+
+test("campaña por cultivo y selección por trabajador, fechas y tarea",()=>{
+  const temporadas=[2025,2026,2027].map(y=>({id:String(y),cultivo_campo:"Mango",nombre:"Mango "+y,fecha_inicio:y+"-09-01",fecha_fin:(y+1)+"-08-31"}));
+  assert.deepEqual(vigentes(temporadas,"Mango","2026-09-01").map(c=>c.id),["2026","2025"]);
+  assert.deepEqual(vigentes(temporadas,"Aguacate","2026-09-01"),[]);
+  const m:Apunte={id:"p",finca:"a",fecha:"2026-09-02",origen:"Parte",campo:tareaParte("Riego"),tarea:"Riego",persona:"x",trabajador:"X",concepto:"",valor:40};
+  assert.ok(filtrarPartes(m,m.fecha,m.fecha,"Riego","x"));
+  assert.ok(!filtrarPartes(m,"2026-09-03","","",""));
+  assert.ok(!filtrarPartes(m,"","","Riego","y"));
+  assert.ok(!filtrarPartes(m,"","","Poda",""));
+  assert.equal(resumen([m,{...m,origen:"Factura",campo:gasto("insumos","Abono (GAT)")}]).get("Total gasto"),80);
+});
+
+test("por hectárea conserva los ratios y deja vacíos los resultados incompletos",()=>{
+  const m = (campo:string,valor:number|null):Apunte=>({id:campo,campo,valor,persona:"",tarea:"",trabajador:"",fecha:"",finca:"",concepto:"",origen:"Parte"});
+  const datos = [m("Ventas netas",200),m("Kg cosechados",100),m("M.O. cosecha",50)];
+  const r=resumen(datos,5,true);
+  assert.equal(r.get("Resultado"),30);
+  assert.equal(r.get("Coste cosecha €/kg"),0.5);
+  assert.equal(r.get("Venta €/kg"),2);
+  assert.equal(r.get("Suministros"),undefined);
+  assert.equal(resumen([...datos,m("Revisar riego",null)]).get("Resultado"),undefined);
+  assert.equal(resumen([m("Kg cosechados",0),m("Ventas netas",0)]).get("Venta €/kg"),undefined);
+  assert.equal(resumen([m("Ventas netas",0)]).get("Ventas netas"),0);
+});
 import { leerCajas, resumenCajas } from "../src/lib/cajas";
 import { cambiosCantidad, paraEditar } from "../src/components/CantidadCosecha";
 

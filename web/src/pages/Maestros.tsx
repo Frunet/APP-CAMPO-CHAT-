@@ -5,11 +5,13 @@ import Usuarios from "./maestros/Usuarios";
 import Fincas from "./maestros/Fincas";
 import Cultivos from "./maestros/Cultivos";
 import Personal from "./maestros/Personal";
+import Campanas from "./maestros/Campanas";
 
 const SECCIONES: [string, string, () => React.JSX.Element][] = [
   ["usuarios", "Usuarios y fincas asignadas", Usuarios],
   ["fincas", "Fincas, parcelas y lotes", Fincas],
   ["cultivos", "Cultivos", Cultivos],
+  ["campanas", "Campañas", Campanas],
   ["personal", "Personal y costes", Personal],
 ];
 
