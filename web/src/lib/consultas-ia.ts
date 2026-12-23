@@ -1,6 +1,7 @@
 import type { Finca } from "../auth";
 import { db } from "../supabase";
 import { partesPeriodo } from "./leer-operativa";
+import { detalleJornada } from "./detalle-jornada";
 import { eur, fecha, num } from "./format";
 import { agrupar,intervalo,type Plan } from "./plan-ia";
 import { historico,type Cierre } from "./resultados";
@@ -13,7 +14,7 @@ export async function responder(plan:Plan,fincas:Finca[],gestion:boolean,signal:
   if(!elegidas.length) throw new Error("No hay fincas disponibles con esa selección.");
   const ids=elegidas.map(f=>f.id);
   const nombre=plan.finca==="todas"?"Todas tus fincas":plan.finca;
-  const [desde,hasta]=intervalo(periodo);
+  const [desde,hasta]=plan.dia?[plan.dia,plan.dia]:intervalo(periodo);
   const base=nombre+" · "+fecha(desde)+(desde===hasta?"":" – "+fecha(hasta));
   const resultado=(texto:string,fuente:string,ruta:string)=>({texto,fuente,ruta});
   if(tema==="cierre"){
@@ -29,12 +30,14 @@ export async function responder(plan:Plan,fincas:Finca[],gestion:boolean,signal:
     return resultado(lineas.join("\n\n")||sinDatos,"Excel 2025/2026 · Solo fincas vinculadas · — sin dato","/resultados");
   }
   if(tema==="pendientes"){
-    const {data,error,count}=await db.from("tareas").select("titulo,fecha,finca_id",{count:"exact"})
-      .eq("completada",false).in("finca_id",ids).order("fecha").limit(15).abortSignal(signal);
+    let consulta=db.from("tareas").select("titulo,fecha,finca_id",{count:"exact"})
+      .eq("completada",false).in("finca_id",ids);
+    if(plan.dia)consulta=consulta.eq("fecha",plan.dia);
+    const {data,error,count}=await consulta.order("fecha").limit(15).abortSignal(signal);
     if(error)throw error;
     return resultado((count===1?"1 tarea pendiente":(count||0)+" tareas pendientes")+((count||0)>15?" · Primeras 15":"")+"\n"+
       (data||[]).map(t=>"• "+(t.fecha?fecha(t.fecha):"Sin fecha")+" · "+elegidas.find(f=>f.id===t.finca_id)?.nombre+" · "+t.titulo).join("\n"),
-      nombre+" · Calendario actual · Todas las fechas","/calendario");
+      nombre+" · Calendario actual · "+(plan.dia?fecha(plan.dia):"Todas las fechas"),"/calendario");
   }
   if(tema==="facturas"){
     const {data,error,count}=await db.from("gastos").select("importe,categoria_resultado",{count:"exact"}).eq("tipo_importe","registrado").eq("moneda","EUR")
@@ -48,6 +51,7 @@ export async function responder(plan:Plan,fincas:Finca[],gestion:boolean,signal:
   }
   const partes=(await partesPeriodo(desde,hasta,ids.length===1?ids[0]:undefined)).filter(p=>ids.includes(p.finca_id));
   signal.throwIfAborted();
+  if(tema==="jornada")return resultado(detalleJornada(partes,elegidas),base+" · Partes de trabajo","/informes");
   if(tema==="cosecha"){
     const {data,error,count}=await db.from("cosechas").select("kg,cajas",{count:"exact"}).in("finca_id",ids)
       .gte("fecha",desde).lte("fecha",hasta).abortSignal(signal);

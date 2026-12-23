@@ -3,7 +3,7 @@ import { useAuth } from "../auth";
 import { Field,useCarga } from "../ui";
 import { Link,Navigate } from "../router";
 import { ajustes,consultarModelo,guardarIA,modelos,piloto,publicada } from "../lib/ia-local";
-import { esquema,instrucciones,interpretar,soloConsulta,type Plan } from "../lib/plan-ia";
+import { esquema,instrucciones,interpretar,jornadaDirecta,type Plan } from "../lib/plan-ia";
 import { responder } from "../lib/consultas-ia";
 
 export function ConfiguracionIA(){
@@ -91,9 +91,9 @@ export default function Asistente(){
       setHistoria(h=>[...h.slice(0,-1),{pregunta,...res}]);
     }
     try{
-      soloConsulta(pregunta);
-      const bruto=await consultarModelo(instrucciones(pregunta,nombres,anterior),esquema(nombres),c.signal);
-      const plan=interpretar(bruto,pregunta,nombres,anterior);
+      const plan=jornadaDirecta(pregunta,nombres) ?? interpretar(
+        await consultarModelo(instrucciones(pregunta,nombres,anterior),esquema(nombres),c.signal),
+        pregunta,nombres,anterior);
       if(finca && plan.finca!=="todas" && plan.finca!==finca) throw new Error("La pregunta y el filtro indican fincas distintas. Revisa la finca seleccionada.");
       if(finca)plan.finca=finca;
       c.signal.throwIfAborted();
@@ -105,7 +105,7 @@ export default function Asistente(){
       completar({texto:c.signal.aborted?"Consulta cancelada.":err instanceof Error?err.message:"No se pudieron consultar los registros."});
     }finally{setEstado("");control.current=null;}
   }
-  const ejemplos=["¿Qué tareas quedan pendientes?","Horas por tarea esta semana","Kilos y cajas este mes",...(puedeGestionar?["Horas extra de ayer","Gastos de este mes","Cierre del Excel 2025/2026"]:[])];
+  const ejemplos=["¿Quién trabajó ayer y qué hicieron?","¿Qué tareas quedan pendientes?","Horas por tarea esta semana","Kilos y cajas este mes",...(puedeGestionar?["Horas extra de ayer","Gastos de este mes","Cierre del Excel 2025/2026"]:[])];
   return <section className="card mx-auto max-w-3xl space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-xl">Asistente de campo</h1><p className="text-sm text-brand-700">{cfg.activo?cfg.chat:"IA desactivada"} · Local · Solo lectura</p></div>

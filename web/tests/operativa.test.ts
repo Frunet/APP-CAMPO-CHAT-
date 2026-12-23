@@ -1,5 +1,35 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {fechaConsulta,jornadaDirecta} from "../src/lib/plan-ia";
+import {detalleJornada} from "../src/lib/detalle-jornada";
+import type {ParteOperativo} from "../src/lib/operativa";
+
+test("IA: pregunta por trabajo realizado con fecha y variante de Loma Mecías",()=>{
+  const pregunta="quien trabajo el 22/12 en loma mecia y que hicieron";
+  const hoy=new Date(2026,11,23,12);
+  const nombres=["Loma Mecias","Casa"];
+  const directo=jornadaDirecta(pregunta,nombres,hoy)!;
+  assert.equal(directo.tema,"jornada");
+  assert.equal(directo.dia,"2026-12-22");
+  assert.equal(directo.finca,"Loma Mecias");
+  const incorrecto:Plan={tema:"pendientes",periodo:"sinFecha",finca:"todas",tarea:""};
+  assert.deepEqual(interpretar(incorrecto,pregunta,nombres,undefined,hoy),directo);
+  assert.equal(interpretar(incorrecto,"Qué tareas quedan pendientes el 22/12",nombres,undefined,hoy).tema,"pendientes");
+  assert.equal(fechaConsulta("22/12",new Date(2027,0,2)),"2026-12-22");
+  assert.equal(fechaConsulta("22-12-25",hoy),"2025-12-22");
+  assert.throws(()=>fechaConsulta("31/02",hoy));
+  assert.equal(jornadaDirecta(pregunta,["Casa"],hoy),undefined);
+  assert.equal(interpretar(incorrecto,"¿Y ayer?",nombres,directo,hoy).dia,undefined);
+});
+test("IA: suma las horas de cada trabajador y conserva observaciones y tareas",()=>{
+  const p={fecha:"2026-12-22",trabajador_nombre:"Ejemplo",finca_id:"a",tipo_trabajo:"Hierba",actividad:"Desbrozar nísperos (fin)",horas_totales:4} as ParteOperativo;
+  const texto=detalleJornada([p,{...p,tipo_trabajo:"Riego",actividad:null,horas_totales:3},{...p,trabajador_nombre:"Otra persona",horas_totales:7}],[{id:"a",nombre:"Ejemplo"}]);
+  assert.match(texto,/2 trabajadores · 14,00 horas/);
+  assert.match(texto,/Ejemplo · 7,00 h/);
+  assert.match(texto,/Desbrozar nísperos/);
+  assert.match(texto,/Riego/);
+  assert.match(detalleJornada([],[]),/No hay partes/);
+});
 import { intervalo, validar, agrupar, interpretar, type Plan } from "../src/lib/plan-ia";
 
 test("IA local: conserva la pregunta explícita y rechaza órdenes de escritura",()=>{
