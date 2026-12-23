@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import LecturaLocal from "../components/LecturaLocal";
+import { ajustes,piloto } from "../lib/ia-local";
 import { useAuth } from "../auth";
 import { Field,useCarga } from "../ui";
 import { Link, Navigate } from "../router";
@@ -17,6 +19,8 @@ const grupos:Record<string,string> = {
 export default function Facturas() {
   const { fincas, puedeRegistrar, perfil, puedeGestionar } = useAuth();
   const usuario = perfil!.id;
+  const formulario=useRef<HTMLFormElement>(null);
+  const lectura=piloto && ajustes().activo && !!ajustes().vision;
   const {datos,error:fallo,cargando}=useCarga(leerCampanas,[]);
   const [temporada,setTemporada]=useState("");
   const [subido,setSubido]=useState(false);
@@ -63,6 +67,7 @@ export default function Facturas() {
     </div>
     <section className="card space-y-3">
       <p className="text-sm">Se guardarán el gasto y el documento en la finca seleccionada. Revisa la clasificación antes de confirmar.</p>
+      {lectura && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">La lectura con IA se hace en este ordenador. Para probarla, elige una foto y pulsa «Leer foto con IA local». El botón «Guardar factura» registra un gasto real en la base compartida.</p>}
       {!archivo ? <div className="flex flex-wrap gap-2">
         <label className="btn cursor-pointer">Hacer foto<input className="sr-only" type="file" accept="image/*" capture="environment" onChange={e => cambiarDocumento(e.target.files?.[0] ?? null)} /></label>
         <label className="btn-ghost cursor-pointer">Elegir foto o PDF<input className="sr-only" type="file" accept="image/*,.pdf" onChange={e => cambiarDocumento(e.target.files?.[0] ?? null)} /></label>
@@ -74,7 +79,7 @@ export default function Facturas() {
         {imagen && archivo.type.startsWith("image/") && <img src={imagen} alt="Factura" className="max-h-80 w-full object-contain" />}
       </>}
     </section>
-    <form className="card space-y-4" onSubmit={async e=>{
+    <form ref={formulario} className="card space-y-4" onSubmit={async e=>{
       e.preventDefault();
       if(!archivo || !campana || ocupado || guardada) return;
       const form=new FormData(e.currentTarget);
@@ -107,6 +112,13 @@ export default function Facturas() {
     }}>
       <fieldset disabled={ocupado||guardada} className="min-w-0 space-y-4">
       <h2 className="font-extrabold">Clasificación del gasto</h2>
+      {lectura && archivo?.type.startsWith("image/") && !guardada && <LecturaLocal key={id} archivo={archivo} aplicar={r=>{
+        for(const k of ["numero","proveedor","fecha","importe"] as const){
+          const input=formulario.current?.elements.namedItem(k);
+          if(input instanceof HTMLInputElement && !input.value && r[k]) input.value=r[k];
+        }
+        if(!concepto)setConcepto(r.concepto);
+      }}/>}
       <Field label="Concepto de la factura">
         <input className="input" placeholder="Ej. Reparación de tractor" value={concepto}
           onChange={e => setConcepto(e.target.value)} />
@@ -139,7 +151,7 @@ export default function Facturas() {
           </select></Field>
           <Field label="Número de factura *"><input required name="numero" className="input"/></Field>
           <Field label="Proveedor *"><input required name="proveedor" className="input" /></Field>
-          <Field label="Fecha"><input required name="fecha" type="date" className="input" defaultValue={iso(new Date())} /></Field>
+          <Field label="Fecha"><input required name="fecha" type="date" className="input" defaultValue={lectura && archivo.type.startsWith("image/")?"":iso(new Date())} /></Field>
           <Field label="Base sin IVA (€) *"><input name="importe" required inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" className="input" placeholder="0,00" /></Field>
           <Field label="Campaña de cosecha"><select required disabled={!finca || cargando} className="input" value={campana} onChange={e=>setTemporada(e.target.value)}>
             <option value="" disabled>{!finca?"Elige finca":cargando?"Cargando…":"Elige campaña"}</option>

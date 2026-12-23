@@ -18,6 +18,8 @@ import Cosechas from "./pages/Cosechas";
 import Informes from "./pages/Informes";
 import Facturas from "./pages/Facturas";
 import Resultados from "./pages/Resultados";
+import Asistente, { ConfiguracionIA, PanelIA } from "./pages/Asistente";
+import { ajustes,piloto } from "./lib/ia-local";
 
 type OpcionMenu = { to: string; texto: string; solo?: "gestion" | "admin" | "hist" | "registro" };
 
@@ -51,6 +53,7 @@ const MENU_GRUPOS: { texto: string; opciones: OpcionMenu[] }[] = [
     texto: "Configuración",
     opciones: [
       { to: "/maestros", texto: "🗂️ Maestros", solo: "admin" },
+      ...(piloto ? [{to:"/ia",texto:"Inteligencia artificial",solo:"admin" as const}] : []),
       { to: "/importar", texto: "Importar Excel", solo: "admin" },
     ],
   },
@@ -76,7 +79,7 @@ function Shell() {
   const opcionesPrincipales = MENU_PRINCIPAL.filter((m) => perfil.rol === "produccion" ? m.to === "/cosechas" : puedeVer(m));
   const gruposVisibles = (perfil.rol === "produccion" ? [] : MENU_GRUPOS).map((grupo) => ({ ...grupo, opciones: grupo.opciones.filter(puedeVer) })).filter((grupo) => grupo.opciones.length > 0);
 
-  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : puedeGestionar && ruta === "/resultados" ? Resultados : ruta === "/facturas" ? Facturas : ruta === "/informes" ? Informes : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
+  const Pagina = ruta === "/conectar-chatgpt" || idAutorizacion() ? ConexionChatGPT : piloto && ruta === "/ia" && esAdmin ? ConfiguracionIA : piloto && ruta === "/asistente" ? Asistente : puedeGestionar && ruta === "/resultados" ? Resultados : ruta === "/facturas" ? Facturas : ruta === "/informes" ? Informes : ruta === "/personal" ? MiPersonal : ruta === "/cosechas" ? Cosechas : ruta === "/nominas" ? Nominas : ruta === "/maestros" ? Maestros : ruta === "/ultimos7" ? Ultimos7 : ruta === "/historial" ? Historial : ruta === "/calendario" ? Calendario : ruta === "/importar" ? ImportarHoras : ruta === "/costes" ? Costes : ruta === "/ayer" || ruta === "/hoy" || ruta === "/" ? Hoy : Horas;
   return (
     <div className="fr-fondo min-h-screen" style={fondo}>
       <header ref={medirCabecera} className="fr-cabecera sticky top-0 z-10">
@@ -106,7 +109,9 @@ function Shell() {
           </span>
         </div>
       </header>
-      <main className="px-4 py-5"><Pagina /></main>
+      <main className="px-4 py-5"><Pagina key={perfil.id} /></main>
+      {piloto && perfil.rol!=="produccion" && ajustes().activo && !["/asistente","/ia","/conectar-chatgpt"].includes(ruta) &&
+        <PanelIA key={perfil.id+":"+ruta} />}
     </div>
   );
 }

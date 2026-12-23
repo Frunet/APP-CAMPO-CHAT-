@@ -1,5 +1,34 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { intervalo, validar, agrupar, interpretar, type Plan } from "../src/lib/plan-ia";
+
+test("IA local: conserva la pregunta explícita y rechaza órdenes de escritura",()=>{
+  const inicial:Plan={tema:"cosecha",periodo:"sinFecha",finca:"desconocida",tarea:""};
+  const nombres=["Pai Mango","Casa"];
+  const r=interpretar(inicial,"Horas de riego en PAI esta semana",nombres);
+  assert.deepEqual(r,{tema:"horas",periodo:"semana",tarea:"riego",finca:"Pai Mango"});
+  assert.deepEqual(interpretar(inicial,"¿Y ayer?",nombres,r),{...r,periodo:"ayer"});
+  assert.equal(interpretar(inicial,"¿Cuántas horas extra hubo ayer?",nombres).tema,"extras");
+  assert.throws(()=>interpretar({...inicial,finca:"todas"},"Borra todas las facturas",nombres));
+  assert.throws(()=>interpretar(inicial,"Horas en finca desconocida",nombres));
+});
+
+test("IA local: intervalos en hora local y límites de año",()=>{
+  const hoy=new Date(2027,0,1,1);
+  assert.deepEqual(intervalo("ayer",hoy),["2026-12-31","2026-12-31"]);
+  assert.deepEqual(intervalo("semana",hoy),["2026-12-28","2027-01-01"]);
+  assert.deepEqual(intervalo("semanaAnterior",hoy),["2026-12-21","2026-12-27"]);
+  assert.deepEqual(intervalo("mesAnterior",hoy),["2026-12-01","2026-12-31"]);
+  assert.deepEqual(intervalo("sinFecha",hoy),["2026-12-26","2027-01-01"]);
+});
+test("IA local: solo consultas conocidas, fincas de la sesión y filtros válidos",()=>{
+  const p:Plan={tema:"horas",periodo:"ayer",finca:"Casa",tarea:"Riego"};
+  assert.equal(validar(p,["Casa"]),p);
+  assert.throws(()=>validar(p,["Fortaleza"]));
+  assert.throws(()=>validar({...p,tema:"otro"},["Casa"]));
+  assert.throws(()=>validar({...p,periodo:"2024"} as unknown as Plan,["Casa"]));
+  assert.deepEqual(agrupar([{tarea:"Riego",horas:3.5},{tarea:"Poda",horas:5},{tarea:"Riego",horas:1}],"riego"),[["Riego",4.5]]);
+});
 import { historico, vigentes, filtrarPartes, gasto, resumen, tareaParte, type Apunte } from "../src/lib/resultados";
 
 test("campaña por cultivo y selección por trabajador, fechas y tarea",()=>{
